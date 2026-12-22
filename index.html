@@ -341,6 +341,7 @@ canvas{max-width:100%;}
     <div class="oldnav" hidden>
     <div class="navitem active" data-page="p-today"><span class="ico">🏠</span>今日</div>
     <div class="navitem" data-page="p-summary"><span class="ico">📊</span>資産サマリー</div>
+    <div class="navitem" data-page="p-kau"><span class="ico">🎯</span>買う株</div>
     <div class="navitem" data-page="p-cf"><span class="ico">💰</span>収支推移</div>
     <div class="navitem" data-page="p-detail"><span class="ico">🧾</span>費目別詳細</div>
     <div class="navitem" data-page="p-yutai"><span class="ico">🎁</span>優待・配当</div>
@@ -415,6 +416,12 @@ canvas{max-width:100%;}
           <div id="tmMonth" style="font-size:13px;line-height:1.8;margin-top:4px">—</div>
         </div>
         <div id="tmFresh" style="font-size:11px;margin-top:8px"></div>
+      </div>
+
+      <div class="card" id="todayKau" style="cursor:pointer;display:none" onclick="__today.go('p-kau')">
+        <h2>🎯 今追ってる株 <span class="tag" id="tkauTag">—</span></h2>
+        <div id="tkauBody"></div>
+        <div style="font-size:12px;font-weight:800;color:var(--header);margin-top:8px;text-align:right">全部見る ›</div>
       </div>
 
       <div class="card">
@@ -599,6 +606,18 @@ canvas{max-width:100%;}
       <div class="card">
         <h2>カテゴリ別集計 <span class="tag" id="catMatrixYear"></span></h2>
         <div id="catMatrix"><div class="note">レシート・カード明細の取込が始まると、電気代・食費などのカテゴリ×月の一覧がここに育ちます。</div></div>
+      </div>
+    </section>
+
+    <!-- ===== page: kau（🎯 追ってる株。中身は非公開スプシのウォッチリストとレーダーから） ===== -->
+    <section id="p-kau" class="hidden">
+      <div class="card">
+        <h2>🎯 今追ってる株 <span class="tag" id="kauTag">来年買う株</span></h2>
+        <div id="kauList"><div class="note">読み込み中…</div></div>
+      </div>
+      <div class="card" id="kauTodoCard" style="display:none">
+        <h2>📅 株のスケジュール <span class="tag">近い順</span></h2>
+        <div id="kauTodo"></div>
       </div>
     </section>
 
@@ -1247,7 +1266,7 @@ document.querySelectorAll('.navitem').forEach(el=>{
 const TABG={
   today:[['p-today','今日']],
   body:[['p-health','体重・食事']],
-  money:[['p-summary','📊 資産'],['p-cf','💰 収支'],['p-detail','🧾 費目別'],['p-yutai','🎁 優待・配当'],['p-report','📝 月次レポート'],['p-shop','🛒 買うもの']],
+  money:[['p-summary','📊 資産'],['p-kau','🎯 買う株'],['p-cf','💰 収支'],['p-detail','🧾 費目別'],['p-yutai','🎁 優待・配当'],['p-report','📝 月次レポート'],['p-shop','🛒 買うもの']],
   study:[['p-study','宅建']],
   memo:[['p-memo','📝 メモ帳'],['p-radar','📡 レーダー'],['p-manual','📖 使い方']]
 };
@@ -3105,8 +3124,63 @@ async function nosPost(body){
   if(j&&j.ok===false) throw new Error(j.error||'失敗しました');
   return j||{ok:true};
 }
+/* 🎯 買う株ページ。ウォッチリストのうち、メモが「来年買う株」で始まる行を「追ってる株」として大きく出す。
+   いったん売って買い直す銘柄もあるので、保有中でも隠さない（ウォッチリスト側は保有中を隠す） */
+function kauRows(w){
+  const px={}; (window.__holdings||[]).forEach(h=>{ const c=String(h.code||'').trim(); if(c&&h.curPrice) px[c]=h.curPrice; });
+  const out=[];
+  for(let i=1;i<(w||[]).length;i++){ const r=w[i], memo=String(r[7]||'').trim();
+    if(!r[1]||!/^来年買う株/.test(memo)) continue;
+    const m=memo.match(/^来年買う株\s*(\d+)株(?:・([\s\S]*))?$/)||[];
+    const code=String(r[0]||'').trim(), target=num(r[3]), cur=num(r[4])||px[code]||null;
+    out.push({code,name:String(r[1]),month:r[2]||'',target,cur,note:r[5]||'',shares:m[1]?+m[1]:null,when:m[2]||'',
+      gap:target&&cur?(cur-target)/target*100:null});
+  }
+  /* 目安に近い順。株価がまだ無いものは後ろ */
+  return out.sort((a,b)=>(a.gap===null?1e9:a.gap)-(b.gap===null?1e9:b.gap));
+}
+function kauTodos(){
+  const ib=(window.__nosData&&window.__nosData.inbox)||[], T='【来年買う株とスケジュール】';
+  const hit=ib.slice(1).filter(r=>String(r[2]||'').indexOf(T)===0).pop(); if(!hit) return [];
+  const n=new Date(), today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+  return String(hit[2]).slice(T.length).split('\n').map(l=>{
+    const m=l.match(/^(\d{2})\/(\d{2})\/(\d{2})\s*(.+)$/); if(!m) return null;
+    const d=new Date(2000+ +m[1],+m[2]-1,+m[3]); return {d,left:Math.round((d-today)/864e5),text:m[4]};
+  }).filter(x=>x&&x.left>=0).sort((a,b)=>a.d-b.d);
+}
+function renderKau(w){
+  if(!$('kauList')) return;
+  const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const rows=kauRows(w), hits=rows.filter(r=>r.gap!==null&&r.gap<=0), todos=kauTodos();
+  const st=r=>r.gap===null?['株価待ち','var(--dim)']:r.gap<=0?['🎯 目安に到達','var(--green)']:['あと'+(r.gap<10?r.gap.toFixed(1):Math.round(r.gap))+'%',r.gap<=5?'var(--amber)':'var(--dim)'];
+  const left=n=>n===0?'今日':n===1?'明日':'あと'+n+'日';
+  const md=d=>(d.getFullYear()!==new Date().getFullYear()?d.getFullYear()+'/':'')+(d.getMonth()+1)+'/'+d.getDate();
+  if(rows.length){
+    const sum=rows.reduce((a,r)=>a+(r.target||0)*(r.shares||0),0);
+    $('kauTag').textContent=rows.length+'銘柄';
+    $('kauList').innerHTML='<div class="alert" style="margin-bottom:6px">目安に到達 <b>'+hits.length+'件</b> ／ 予備の銘柄も含めて全部で <b>'+yen(sum)+'</b></div>'
+      +rows.map(r=>{ const [t,c]=st(r);
+        return '<div style="padding:12px 2px;border-bottom:1px solid var(--line)">'
+          +'<div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:15px;flex:1;min-width:0">'+esc(r.name)+' <span style="font-size:11px;color:var(--dim);font-weight:400">'+esc(r.code)+'</span></b>'
+          +'<b style="font-size:13px;color:'+c+';white-space:nowrap">'+t+'</b></div>'
+          +'<div style="display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;margin-top:4px"><span>今 <b>'+(r.cur?yen(r.cur):'—')+'</b></span><span>目安 <b>'+(r.target?yen(r.target):'—')+'</b></span>'+(r.shares?'<span><b>'+r.shares+'株</b>'+(r.target?'（約'+yen(r.target*r.shares)+'）':'')+'</span>':'')+'</div>'
+          +'<div style="font-size:12px;color:var(--dim);line-height:1.6;margin-top:3px">'+[r.when?'🗓 '+esc(r.when):'',r.month?'権利 '+esc(r.month):'',esc(r.note)].filter(Boolean).join(' ／ ')+'</div>'
+          +'<div style="text-align:right;margin-top:4px"><button data-kau="'+esc(r.code||r.name)+'" data-name="'+esc(r.name)+'" onclick="watchDone(this.dataset.kau,this.dataset.name)" style="border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer">✓ 買った・外す</button></div></div>';
+      }).join('')
+      +'<div class="note">目安に近い順です。株価は平日の夕方に更新されます。「✓ 買った・外す」で消えます。メールのお知らせも止めるには、スプシ「来年買う株」の「済」にチェックを入れてください。</div>';
+  } else $('kauList').innerHTML='<div class="note">来年買う株はまだ登録されていません。</div>';
+  $('kauTodoCard').style.display=todos.length?'':'none';
+  $('kauTodo').innerHTML=todos.map(x=>'<div style="display:flex;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:13px;line-height:1.6"><div style="flex:0 0 74px"><b>'+md(x.d)+'</b><div style="font-size:11px;color:'+(x.left<=3?'var(--red)':'var(--dim)')+';font-weight:700">'+left(x.left)+'</div></div><div style="flex:1;min-width:0">'+esc(x.text)+'</div></div>').join('');
+  /* 🏠今日タブ：目安に近い3つと、次の予定 */
+  $('todayKau').style.display=rows.length?'':'none';
+  $('tkauTag').textContent=hits.length?'🎯 '+hits.length+'件が目安に到達':rows.length+'銘柄';
+  $('tkauBody').innerHTML=rows.slice(0,3).map(r=>{ const [t,c]=st(r);
+    return '<div style="display:flex;gap:8px;font-size:13px;padding:5px 0"><b style="flex:1;min-width:0">'+esc(r.name)+'</b><span style="white-space:nowrap">'+(r.cur?yen(r.cur):'—')+'</span><b style="color:'+c+';white-space:nowrap;min-width:84px;text-align:right">'+t+'</b></div>'; }).join('')
+    +(todos[0]?'<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px;font-size:12.5px;line-height:1.6">📅 <b>'+md(todos[0].d)+'（'+left(todos[0].left)+'）</b> '+esc(todos[0].text)+'</div>':'');
+}
 function renderWatch(w){
   window.__watchRaw=w;
+  try{ renderKau(w); }catch(e){ console.error(e); }
   const held=new Set((window.__holdings||[]).map(h=>String(h.code||'').trim()).filter(Boolean));
   const rows=[], hidden=[];
   for(let i=1;i<(w||[]).length;i++){const r=w[i]; if(!r[1])continue;
