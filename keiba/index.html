@@ -444,7 +444,7 @@ function vHome(){
   const all=list(),nx=all.filter(r=>r.date>=today()&&Date.now()<startAt(r)+6e5),n=nx.find(r=>r.date===nx[0].date&&isG1(r))||nx[0],ys=yearSum(today().slice(0,4)),sc=S.scans.latest,nd=nx[0]?.date;
   const m=curM("home",(nd||today()).slice(0,7)),G=calOf(m.slice(0,4)).filter(c=>c.date.startsWith(m)).sort((a,b)=>a.date.localeCompare(b.date)||String(a.grade).slice(-1).localeCompare(String(b.grade).slice(-1)));
   const cell=d=>{const g=gradedOn(d),r=all.filter(x=>x.date===d),h=heldOn(d);if(!h.length&&!r.length&&!g.length)return null;const gs=[...g,...r.filter(gc)].sort((a,b)=>gc(a)-gc(b)||/^J/.test(a.grade)-/^J/.test(b.grade))[0];return{go:"day-"+d,say:h.join("、")+(gs?" "+gs.name:"")+(r.length?" 予想あり":""),html:(gs?gr({grade:String(gs.grade).replace(/^J・?/,"")}):"")+(r.length?"<i></i>":"")}};
-  return`${S.net||S.neterr?`<p class="nt">${esc(S.net||"つながっていません。前に読み込んだ内容です。")}</p>`:""}<header class="top"><div class="w">${logo()}<b>西村競馬ノート</b>${ys.n?`<button data-go="money">今年 ${sg(ys.pl)}</button>`:""}</div></header>
+  return`${S.nv?`<button class="nt" data-a="ver" style="display:block;width:100%;border:0;border-radius:0">新しい版があります。ここを押すと切り替わります</button>`:""}${S.net||S.neterr?`<p class="nt">${esc(S.net||"つながっていません。前に読み込んだ内容です。")}</p>`:""}<header class="top"><div class="w">${logo()}<b>西村競馬ノート</b>${ys.n?`<button data-go="money">今年 ${sg(ys.pl)}</button>`:""}</div></header>
   ${n?`<button class="next g${gc(n)}" data-go="${n.date===today()?"day-"+n.date:"race-"+esc(n.id)}"><span class="w"><span class="cd">${days(n.date)?`あと<b>${days(n.date)}</b>日`:"<b>今日</b>"}</span><span><span class="rn"><b>${esc(n.name)}</b>${gr(n)}</span><span>${md(n.date)} ${esc(n.time)}　${esc(n.place)}${n.rn?n.rn+"R":""}</span></span><span class="ar">›</span></span></button>`:""}
   <div class="w">${calView("home",(nd||today()).slice(0,7),cell)}
   <p class="key"><span><i></i>予想あり</span><span>色のついた日はJRAの開催日。押すとその日のレースが出ます。</span></p>
@@ -663,7 +663,7 @@ async function askTicket(files){
 }
 function vMore(){
   const g=(k,a,b)=>`<button class="gl" data-go="${k}"><b>${a}</b><span>${b}</span></button>`;
-  return`<div class="hero"><div class="w"><h1>その他</h1></div></div><div class="w" style="padding-top:12px">${S.net?`<p class="note red">${esc(S.net)}</p>`:S.neterr?`<p class="note">いまはつながっていません。前に読み込んだ内容を表示しています。</p>`:""}${g("style","西村流の設定","年間の上限、買い方、何を重く見るか")}${g("year","年間の予算","使い道の目安と、1レースの金額")}${g("lab","AI競馬の実験室","AIと西村さんの対決、動画の台本、CSV")}${g("help","使い方","画面の見方と、予想の仕組み")}<p style="margin-top:28px"><button data-a="cfgoff">${S.del==="cfg"?"もう一度押すと、この端末の設定を消す":"この端末の設定を消す"}</button></p><p class="sub" style="margin-top:6px">消えるのは端末の写しと合言葉だけです。記録はスプレッドシートに残ります。</p></div>`;
+  return`<div class="hero"><div class="w"><h1>その他</h1></div></div><div class="w" style="padding-top:12px">${S.net?`<p class="note red">${esc(S.net)}</p>`:S.neterr?`<p class="note">いまはつながっていません。前に読み込んだ内容を表示しています。</p>`:""}${g("style","西村流の設定","年間の上限、買い方、何を重く見るか")}${g("year","年間の予算","使い道の目安と、1レースの金額")}${g("lab","AI競馬の実験室","AIと西村さんの対決、動画の台本、CSV")}${g("help","使い方","画面の見方と、予想の仕組み")}<p style="margin-top:28px"><button data-a="cfgoff">${S.del==="cfg"?"もう一度押すと、この端末の設定を消す":"この端末の設定を消す"}</button></p><p class="sub" style="margin-top:6px">消えるのは端末の写しと合言葉だけです。記録はスプレッドシートに残ります。</p><p style="margin-top:24px"><button data-a="ver">最新版か確かめる</button></p><p class="sub" style="margin-top:6px">いまの版 ${VER.slice(0,6)}</p></div>`;
 }
 function plot(l){
   l=l.slice().sort((a,b)=>a.date.localeCompare(b.date)||a.at-b.at);if(!l.length)return`<p class="sub">払戻を入力すると、ここに折れ線が出ます。</p>`;
@@ -924,6 +924,18 @@ async function openStore(){
   const s=webStore(c);if(!await s.first()){if(S.neterr==="key"){S.need=true;render(true);say("合言葉が変わったようです。もう一度入れてください。");return null}S.err="つながりませんでした。電波のある場所で開き直してください。";render(true);return null}
   return s;
 }
+/* 新しい版が出ていたら、入力の途中でなければ自動で読み直す。ホーム画面のアプリは前の画面を持ち続けるため */
+const VER="7a06902b72";let verAt=0;
+const typing=()=>S.busy||S.ob||S.need||S.tf?.lines.length||S.tf?.cols.some(c=>c.length)||Object.values(S.draft).some(v=>String(v??"").trim())||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");
+async function checkVer(force){
+  if(!force&&Date.now()-verAt<6e4)return;verAt=Date.now();
+  try{const t=await(await fetch("sw.js?t="+Date.now(),{cache:"no-store"})).text(),v=/keiba-([0-9a-f]{10})/.exec(t)?.[1];if(!v)return;
+    if(v===VER){if(force)say("最新版です。");return}
+    if(!force&&typing()){S.nv=true;return render()}
+    const k="keiba_reload";if(!force&&sessionStorage.getItem(k)===v){S.nv=true;return render()}sessionStorage.setItem(k,v);location.replace(location.pathname+"?v="+v+location.hash)}catch{if(force)say("確認できませんでした。電波のある場所でお試しください。")}
+}
+act.ver=()=>checkVer(true);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkVer()});addEventListener("pageshow",()=>checkVer());
 const boot=()=>start({});
 async function start(d){
   if(d?.draft)S.draft=d.draft;for(const k of["amt","bud","extra","tf"])if(d?.[k])S[k]=d[k];render(true);
