@@ -165,11 +165,11 @@ const OT=`2027-01-04|中山金杯|中山|G3
 2027-03-28|マーチS|中山|G3`.split("\n").map(x=>{const[a,b,c,d]=x.split("|");return{date:a,name:b,place:c,course:"",grade:d}});
 const IC={tickets:"M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v10",answers:"M4 12l5 5L20 6",more:"M5 12h.01M12 12h.01M19 12h.01",home:"M4 6h16M4 12h16M4 18h10",money:"M4 20V10M10 20V4M16 20v-7M21 20H3",lab:"M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9",year:"M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",help:"M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 18h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20"};
 const FN=["実績","適性","状態","傾向"],WK=["#fff","#222","#d8232a","#2166c4","#f3cf28","#1f8a4c","#ef8a1d","#f2a0bd"],WT=["#111","#fff","#fff","#fff","#111","#fff","#111","#111"];
-const STY=[["mid","西村流","人気馬を軸に、穴馬2頭を必ず絡める。迷ったらこれ"],["hole","ワンチャン","軸は西村流と同じ人気馬。超大穴を絡めて、大きい当たりを狙う"]];
+const STY=[["mid","西村流","人気馬を軸に、穴馬2頭を必ず絡める。迷ったらこれ"],["hole","ワンチャン","軸は西村流と同じ人気馬。3連複に大穴を多めに入れて、大きい当たりを狙う"]];
 /* 選ぶ4頭の呼び名 */
 const DN=["人気馬","穴馬","穴馬②","超大穴"];
 /* 金額ごとの型 [金額, 西村流, ワンチャン]。画面の説明にもそのまま使う */
-const KATA=[["500円","3連複 1−2−4 の5点","同じ形で、4頭のうち1頭を超大穴に"],["1,000円","3連複 1−3−4 の600円＋穴馬1着の馬単400円","同じ形で、3連複の3頭目と馬単の2着に超大穴"],["2,000円","3連複 1−3−7 の1,500円＋500円。穴馬が20倍以上なら単勝、20倍未満なら穴馬1着の馬単","3連複 1−3−7 の1,500円（大穴を2頭）＋超大穴の単勝と、2着に超大穴を入れた馬単で500円"],["5,000円（重賞だけ）","3連複 1−3−7 の3,000円＋穴馬1着の馬単と3連単。穴馬が20倍以上なら単勝500円も","3連複 1−3−7 の1,500円（大穴を2頭）＋超大穴の単勝500円＋超大穴が軸の馬連＋穴馬1着の馬単と3連単"]];
+const KATA=[["500円","3連複 1−2−4 の5点","同じ形で、4頭のうち1頭を超大穴に"],["1,000円","3連複 1−3−4 の600円＋穴馬1着の馬単400円","同じ形で、3連複の3頭目に超大穴"],["2,000円","3連複 1−3−7 の1,500円＋500円。穴馬が20倍以上なら単勝、20倍未満なら穴馬1着の馬単","3連複 1−4−6 の1,400円（大穴を2頭）＋穴馬1着の馬単を相手6頭で600円"],["5,000円（重賞だけ）","3連複 1−3−7 の3,000円＋穴馬1着の馬単と3連単。穴馬が20倍以上なら単勝500円も","3連複 1−4−6 の2,800円（大穴を2頭）＋穴馬1着の馬単と3連単。穴馬が20倍以上なら単勝500円も"]];
 const kata$=()=>KATA.map(([a,b,c])=>`<div class="step"><b>${a}</b><span><b>西村流</b>：${b}<br><b>ワンチャン</b>：${c}</span></div>`).join("");
 const TIER={g1:{t:"G1",min:500,max:5000,go:5000,buy:5000,no:5000,chips:[500,1000,2000,5000]},gr:{t:"G2・G3",min:500,max:5000,go:5000,buy:2000,no:500,chips:[500,1000,2000,5000]},ot:{t:"その他",min:500,max:2000,go:2000,buy:1000,no:500,chips:[500,1000,2000]}};
 const PLAN=[["G1 全26レース",26,5000],["G2・G3 月3レース",36,3000],["その他 月8レース",96,1000]];
@@ -243,40 +243,42 @@ function tickets(r,hs){
   const B=budget(r,hs),[A,Q,Q2,D]=duo(r,hs),L=[],wan=S.set.style==="hole";if(!A||!Q||hs.length<4)return L;
   const add=(type,names,amount,x={})=>amount>0&&L.push({type,names:names.map(h=>h.n),amount,...x});
   const fan=hs.find(h=>h.n===S.picks[r.id]?.fan),fm=fan&&B>=2000?f100(B*.1):0;
-  /* 2着や相手に必ず入れる人気薄。ワンチャンは超大穴 */
-  const W=wan&&D?[D]:(Q2?[Q2]:[]).concat(B>=2000?hs.filter(h=>![A,Q,Q2,D].includes(h)&&h.odds>=10&&h.odds<=60).sort((a,b)=>Math.round((b.ev-a.ev)*20)||b.p-a.p).slice(0,1):[]);
+  /* 2着や相手に必ず入れる人気薄。超大穴は3連複だけで使う */
+  const W=(Q2?[Q2]:[]).concat(B>=2000?hs.filter(h=>![A,Q,Q2,D].includes(h)&&h.odds>=10&&h.odds<=60).sort((a,b)=>Math.round((b.ev-a.ev)*20)||b.p-a.p).slice(0,1):[]);
   /* 3連単 J を1着に固定した流し。相手に K を必ず入れる。取りガミの並びは避け、100円で10万円以上も狙える相手を優先する */
-  const flow=(J,K,kx,m)=>{if(!hs.every(h=>h.mp))return 0;const q=hs.map(h=>h.mp),pr=hs.map(h=>h.p),j=hs.indexOf(J),kk=hs.indexOf(K),X=hs.filter(h=>h!==J&&h!==K).filter((h,i)=>i<12||W.includes(h)).map(h=>hs.indexOf(h)),wi=W.map(h=>hs.indexOf(h));
+  const flow=(J,K,kx,m)=>{if(!hs.every(h=>h.mp))return 0;const q=hs.map(h=>h.mp),pr=hs.map(h=>h.p),j=hs.indexOf(J),kk=hs.indexOf(K),X=hs.filter(h=>h!==J&&h!==K&&!(wan&&h===D)).filter((h,i)=>i<12||W.includes(h)).map(h=>hs.indexOf(h)),wi=W.map(h=>hs.indexOf(h));
     for(const[big,lo]of m>=600?[[1e5,3],[0,3],[0,2]]:[[0,2]]){let win=null;for(let k=Math.min(kx,X.length+1);k>=lo;k--){const n=k*(k-1),u=Math.floor(m/n/100+1e-6);if(u<1)continue;const V={},Y=[kk,...X];
       for(const a of Y)for(const b of Y)if(a!==b){const e=72.5/tr3(q,j,a,b);V[a*32+b]={e:e*u,v:e<n*100?-1:tr3(pr,j,a,b)*(e*u>=1e5?1e5:e*u*.5)}}
       let best=null;const go=(f,c,v,mx)=>{if(c.length===k){if(mx>=big&&(!wi.length||c.some(i=>wi.includes(i)))&&(!best||v>best.v))best={v,c};return}for(let i=f;i<X.length;i++){let s=v,z=mx,ok=true;for(const a of c)for(const y of[V[a*32+X[i]],V[X[i]*32+a]]){if(y.v<0)ok=false;s+=y.v;z=Math.max(z,y.e)}if(ok)go(i+1,[...c,X[i]],s,z)}};go(0,[kk],0,0);
       if(!best)continue;const s=best.v*(n*u*100>=m*.8?1:.7);if(!win||s>win.s)win={s,c:best.c,n,u}}
       if(win){add("3連単流し",[J],win.n*win.u*100,{to:win.c.map(i=>hs[i].n),pts:win.n});return win.n*win.u*100}}
     return 0};
-  /* 3連複フォーメーション a−b（1頭目は人気馬）。2,000円以上は必ず 1−3−7 の15点。2頭目は穴馬・穴馬②と人気どころ1頭（500円だけは穴馬と人気どころ）。
-     3頭目には大穴を必ず入れる（1−3−7。ワンチャンは2頭、小さい型は超大穴1頭）。残りは中穴（7〜30倍）を先に。取りガミになる組がいちばん少ない形を選ぶ */
+  /* 3連複フォーメーション a−b（1頭目は人気馬）。西村流の2,000円以上は必ず 1−3−7 の15点。ワンチャンは 1−4−6 の14点で、2頭目に超大穴、3頭目にもう1頭の大穴を入れ、大穴2頭の決着も拾う。2頭目は穴馬・穴馬②と人気どころ1頭（500円だけは穴馬と人気どころ）。
+     3頭目には大穴を必ず入れる（小さい型はワンチャンだけ超大穴1頭）。残りは中穴（7〜30倍）を先に。取りガミになる組がいちばん少ない形を選ぶ */
   const form=(a,b,m)=>{b=Math.min(b,hs.length-1);a=Math.min(a,b);const n=a*(a-1)/2+a*(b-a),u=Math.floor(m/n/100+1e-6);if(u<1)return 0;
     const q=hs.map(h=>h.p),all=hs.every(h=>h.mp),OR=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]],I={},cost=n*u*100,mid=h=>+(h.odds>=7&&h.odds<30);
     const tri=(x,y)=>{const k=[hs.indexOf(x),hs.indexOf(y)].sort((a,b)=>a-b),z=I[k]??=(()=>{const t=[hs.indexOf(A),...k],p=OR.reduce((s,o)=>s+tr3(q,...o.map(w=>t[w])),0),e=all?est3(A,x,y):1e9;return{ng:+(e<n*100),v:p*(all?Math.min(e*u/cost,6)+6:1)}})();return z};
-    const big2=b===7&&D?big(hs,[A,Q,Q2]).slice(0,wan?2:1):wan&&D?[D]:[],hole=[Q,...(a>2&&Q2?[Q2]:[])],pop=hs.filter(h=>![A,Q,Q2,...big2].includes(h)).sort((x,y)=>(x.odds||999)-(y.odds||999)).slice(0,4);let win=null;
+    const big2=a===4||b===7?big(hs,[A,Q,Q2]).slice(0,a===4?2:1):wan&&D?[D]:[],hole=[Q,...(a>2&&Q2?[Q2]:[]),...(a>3&&D?[D]:[])],pop=hs.filter(h=>![A,Q,Q2,...big2].includes(h)).sort((x,y)=>(x.odds||999)-(y.odds||999)).slice(0,4);let win=null;
     for(const x of pop.length?pop:[null]){const c=[...hole,...(x?[x]:[])].slice(0,a);if(c.length<a)continue;let ng=0,v=0;for(let i=0;i<a;i++)for(let j=i+1;j<a;j++){const z=tri(c[i],c[j]);ng+=z.ng;v+=z.v}
-      const must=[...(Q2&&!c.includes(Q2)?[Q2]:[]),...big2].slice(0,b-a),ex=hs.filter(h=>h!==A&&!c.includes(h)).map(h=>{const l=c.map(z=>tri(z,h));return{h,k:+must.includes(h),ng:l.reduce((s,z)=>s+z.ng,0),v:l.reduce((s,z)=>s+z.v,0)}}).sort((x,y)=>y.k-x.k||x.ng-y.ng||(b===7?mid(y.h)-mid(x.h):0)||y.v-x.v).slice(0,b-a);
+      const must=[...(Q2&&!c.includes(Q2)?[Q2]:[]),...big2.filter(h=>!c.includes(h))].slice(0,b-a),ex=hs.filter(h=>h!==A&&!c.includes(h)).map(h=>{const l=c.map(z=>tri(z,h));return{h,k:+must.includes(h),ng:l.reduce((s,z)=>s+z.ng,0),v:l.reduce((s,z)=>s+z.v,0)}}).sort((x,y)=>y.k-x.k||x.ng-y.ng||(b>=6?mid(y.h)-mid(x.h):0)||y.v-x.v).slice(0,b-a);
       for(const e of ex){ng+=e.ng;v+=e.v}if(!win||ng<win.ng||ng===win.ng&&v>win.v)win={ng,v,c,ex:ex.map(e=>e.h)}}
     if(!win)return 0;const nl=l=>l.slice().sort((x,y)=>y.p-x.p).map(h=>h.n);add("3連複",[A],cost,{mid:nl(win.c),to:nl([...win.c,...win.ex]),pts:n});return cost};
-  /* 馬単: 穴馬の1着固定（6点まで）。ワンチャンは2着に超大穴を必ず入れる。取りガミになる相手は入れない */
-  const uma=m=>{if(m<100)return 0;const V=(wan?[D,A,Q2]:[A,...W.slice(0,Math.max(1,Math.floor(m/100)-2))]).filter(Boolean),X=hs.filter(h=>h!==Q&&!V.includes(h)).slice(0,7),all=hs.every(h=>h.mp);
+  /* 馬単: 穴馬の1着固定（6点まで）。超大穴は入れない。取りガミになる相手は入れない */
+  const uma=m=>{if(m<100)return 0;const V=[A,...W.slice(0,Math.max(1,Math.floor(m/100)-2))],X=hs.filter(h=>h!==Q&&!(wan&&h===D)&&!V.includes(h)).slice(0,7),all=hs.every(h=>h.mp);
     const e1=x=>all?75/(Q.mp*x.mp/(1-Q.mp)):1e9,pr=x=>Q.p*x.p/(1-Q.p);let win=null;
     for(let k=Math.min(6,X.length+V.length);k>=1;k--){const u=Math.floor(m/k/100+1e-6);if(u<1)continue;const c=[...V,...X.slice().sort((a,b)=>pr(b)-pr(a))].filter(x=>e1(x)>=k*100).slice(0,k);if(c.length<k)continue;
       const s=c.reduce((a,x)=>a+pr(x)*(Math.min(e1(x)/k/100,8)+4),0)*(u*k*100/m)**2;if(!win||s>win.s)win={s,c,k,u}}
     if(!win)return 0;add("馬単流し",[Q],win.k*win.u*100,{to:win.c.map(h=>h.n),pts:win.k});return win.k*win.u*100};
   /* 単勝は20倍以上だけ。勝てば1万円以上になる額にする */
-  const tan=(h,v,why)=>{if(!h||!(h.odds>=20))return 0;add("単勝",[h],v,{why});return v},man=h=>Math.ceil(100/h.odds)*100;
+  const tan=(h,v,why)=>{if(!h||!(h.odds>=20))return 0;add("単勝",[h],v,{why});return v};
   let N=B-fm;
   if(B<1000)form(2,4,N);
   else if(B<2000){N-=form(3,4,600);uma(N)}
-  else if(B<5000){N-=form(3,7,1500);if(wan){if(D&&man(D)<N)N-=tan(D,man(D),"超大穴が勝つ")}else if(N>=500)N-=tan([Q,Q2].find(h=>h?.odds>=20),500,"穴馬が勝つ");uma(N)}
-  else if(wan){N-=form(3,7,1500);N-=tan(D,500,"超大穴が勝つ");if(D&&Q){const to=[A,Q,Q2].filter(Boolean),v=to.length*300;add("馬連流し",[D],v,{to:to.map(h=>h.n),pts:to.length});N-=v}N-=flow(Q,A,4,1200);uma(N)}
-  else{N-=form(3,7,3000);N-=tan([Q,Q2].find(h=>h?.odds>=20),500,"穴馬が勝つ");N-=flow(Q,A,3,600);uma(N)}
+  else{const five=B>=5000,T=[Q,Q2].find(h=>h?.odds>=20);
+    N-=wan?form(4,6,five?2800:1400):form(3,7,five?3000:1500);
+    if((five||!wan)&&N>=500)N-=tan(T,500,"穴馬が勝つ");
+    if(five)N-=wan?flow(Q,A,4,1200):flow(Q,A,3,600);
+    uma(N)}
   L.sort((a,b)=>["単勝","馬連","馬連流し","馬単流し","3連複","3連単流し","3連単マルチ"].indexOf(a.type)-["単勝","馬連","馬連流し","馬単流し","3連複","3連単流し","3連単マルチ"].indexOf(b.type));
   if(fm){const e=L.find(x=>x.type==="単勝"&&x.names[0]===fan.n);e?(e.amount+=fm):add("単勝",[fan],fm,{why:"応援"})}
   const ov=S.amt[r.id];if(ov)L.forEach(x=>{const v=ov[tkey(x)];if(v!=null)x.amount=v});
@@ -347,7 +349,7 @@ async function pullResults(){
 }
 /* 予想どおりの買い目。発走前に plans/<レースid> へ残し、発走後は変えない（後出し防止） */
 const sigOf=r=>{let h=5381;for(const c of JSON.stringify([r.horses.map(q=>[q.n,q.no,q.odds,q.f,q.out?1:0]),r.gate,r.fix?.lines||0,S.set.w]))h=(h*33^c.charCodeAt(0))>>>0;return h.toString(36)};
-const PV="v23";/* 組み方の版。変えると、発走前のレースだけ残し直す */
+const PV="v24";/* 組み方の版。変えると、発走前のレースだけ残し直す */
 function makePlan(r){
   const keep=[S.set,S.bud,S.amt,S.extra,S.nofix,S.picks],by={};S.bud={};S.amt={};S.extra={};S.nofix={};S.picks={};
   try{const hs=calc(r),x=rec(r,hs);for(const[k]of STY){S.set={...keep[0],style:k};by[k]=tickets(r,hs).filter(l=>l.amount>0)}
@@ -736,7 +738,7 @@ function vYear(){
 function vStyle(){
   const s=S.set;return`<div class="hero"><div class="w" style="padding-bottom:24px"><h1>西村流の設定</h1><p>変えるとすべての予想に反映されます。</p></div></div><div class="w">
   <h2>予算</h2><label for="s-an">年間の上限（円）</label><input id="s-an" data-s="annual" inputmode="numeric" value="${s.annual}"><label for="s-ls">負けがいくらになったら止めるか（円）</label><input id="s-ls" data-s="loss" inputmode="numeric" value="${s.loss}">
-  <h2>買い方</h2><span class="seg">${STY.map(([k,t])=>`<button data-a="style" data-v="${k}" aria-pressed="${S.set.style===k}">${t}</button>`).join("")}</span><p class="sub" style="margin-top:6px">${STY.find(x=>x[0]===S.set.style)[2]}。</p><h2>金額ごとの型</h2>${kata$()}<p class="sub" style="margin-top:8px">どちらも軸は同じ人気馬です。2,000円以上は、3連複の「1−3−7」を必ず入れます。1は人気馬、3は人気どころ1頭と穴馬2頭、7はその3頭に中穴と大穴を足した7頭です。大穴は西村流が1頭、ワンチャンが2頭。出走が7頭以下のときは7を減らします。単勝は20倍以上の馬だけです。ワイドと複勝は買いません。</p>
+  <h2>買い方</h2><span class="seg">${STY.map(([k,t])=>`<button data-a="style" data-v="${k}" aria-pressed="${S.set.style===k}">${t}</button>`).join("")}</span><p class="sub" style="margin-top:6px">${STY.find(x=>x[0]===S.set.style)[2]}。</p><h2>金額ごとの型</h2>${kata$()}<p class="sub" style="margin-top:8px">どちらも軸は同じ人気馬です。2,000円以上の3連複は、西村流が「1−3−7」。1は人気馬、3は人気どころ1頭と穴馬2頭、7はその3頭に中穴と大穴1頭を足した7頭です。ワンチャンは「1−4−6」。4に超大穴も入れ、6にもう1頭の大穴を足すので、大穴が2頭来ても拾えます。出走が少ないときは頭数を減らします。単勝は20倍以上の穴馬だけです。ワイドと複勝は買いません。</p>
   <h2>何を重く見るか</h2>${[...FN,"枠順"].map((t,i)=>`<label for="s-w${i}">${t}<span class="sub"> ${["見ない","少し","普通","重視","最重視"][s.w[i]*2]}</span></label><input type="range" id="s-w${i}" data-w="${i}" min="0" max="2" step=".5" value="${s.w[i]}">`).join("")}
   <h2>推しの騎手</h2><label for="s-j">名前（読点で区切る）</label><input id="s-j" data-s="jockeys" value="${esc(s.jockeys)}" placeholder="例：武豊、ルメール"><p class="sub" style="margin-top:8px">予想画面に印が付きます。勝率は変わりません。</p>
   <p style="margin-top:28px"><button data-go="help">予想の仕組みを見る</button></p></div>`;
@@ -752,7 +754,7 @@ function vHelp(){
   <h2>判定と金額</h2>${st('<span class="v a">勝負</span>',"割安さが大きい。G1、G2・G3は5,000円、その他は2,000円を提案。")}${st('<span class="v b">買い</span>',"少し割安。G1は5,000円、G2・G3は2,000円、その他は1,000円を提案。")}${st('<span class="v">見送り</span>',"割安な馬がいない。どうしても買うなら500円で様子見。")}${st('<span class="v">G1だけ参加</span>',"割安ではないけれど、G1なので5,000円で楽しむ。")}<p class="sub">「仮」は、オッズがまだ想定の段階という意味です。</p>
   <h2>最初に4頭を選ぶ</h2><p>どのレースも、この4頭を先に出します。</p>${st("人気馬","3番人気以内で、AIの勝率が一番高い馬。勝ちそうな馬。")}${st("穴馬","単勝10〜30倍で、オッズのわりにAIの評価が一番高い馬。いなければ、少し範囲を広げて必ず1頭選ぶ。")}${st("穴馬②","同じ決め方の2番手。")}${st("超大穴","単勝30〜100倍で、オッズのわりにAIの評価が一番高い馬。いなければ、残りで一番人気のない馬。ワンチャンで使う。")}
   <h2>買い方は2つ</h2>${STY.map(x=>st(x[1],x[2]+"。")).join("")}
-  <h2>金額ごとの型</h2>${kata$()}<p>どちらも軸は同じ人気馬です。2,000円以上は、3連複の「1−3−7」を必ず入れます。1は人気馬、3は人気どころ1頭と穴馬2頭、7はその3頭に中穴と大穴を足した7頭です。大穴は西村流が1頭、ワンチャンが2頭。出走が7頭以下のときは7を減らします。単勝は20倍以上の馬だけです。ワイドと複勝は買いません。</p>
+  <h2>金額ごとの型</h2>${kata$()}<p>どちらも軸は同じ人気馬です。2,000円以上の3連複は、西村流が「1−3−7」。1は人気馬、3は人気どころ1頭と穴馬2頭、7はその3頭に中穴と大穴1頭を足した7頭です。ワンチャンは「1−4−6」。4に超大穴も入れ、6にもう1頭の大穴を足すので、大穴が2頭来ても拾えます。出走が少ないときは頭数を減らします。単勝は20倍以上の穴馬だけです。ワイドと複勝は買いません。</p>
   <h2>数字の読み方</h2>${st("回収率の見込み","100%なら、買った分がそのまま戻る計算。目標は100〜150%。100%を切ったら、金額を下げるか見送る。")}${st("旨味","AIの勝率×オッズ。1.0を超えると割安。")}${st("フォーメーション","「1−3−7」は、1頭目が1頭、2頭目が3頭、3頭目が7頭（2頭目の3頭を含む）という意味。1〜3着の順番は自由。")}${st("1着固定","軸が1着で、2着と3着が相手の中なら当たり。")}${st("取りガミ","当たったのに、買った分より少なく戻ること。買い目を組むときに避けている。")}
   <h2>毎年の追い方</h2>${st("収支","年を選ぶと、月ごと、格ごとの成績が出る。一番下の「年ごとの成績」で、毎年の結果と通算を比べる。")}${st("年間","その年の予算の残りとG1の日程。翌年の日程は毎年12月に入る。")}${st("年末","「実験」のCSVを保存し、1年分を振り返って翌年の予算とロジックを決める。")}
   <h2>印の意味</h2><p><b class="red">◎</b> AIの勝率1位、<b class="red">○</b> 2位、<b class="red">▲</b> 3位、<b class="red">☆</b> 10倍以上の穴、<b class="red">△</b> 押さえ。「おすすめ」は勝率ではなく旨味で選ぶので、◎と違うことがあります。</p>
@@ -930,7 +932,7 @@ async function openStore(){
   return s;
 }
 /* 新しい版が出ていたら、入力の途中でなければ自動で読み直す。ホーム画面のアプリは前の画面を持ち続けるため */
-const VER="130834ae57";let verAt=0;
+const VER="43fa4cc9b4";let verAt=0;
 const typing=()=>S.busy||S.ob||S.need||S.tf?.lines.length||S.tf?.cols.some(c=>c.length)||Object.values(S.draft).some(v=>String(v??"").trim())||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");
 async function checkVer(force){
   if(!force&&Date.now()-verAt<6e4)return;verAt=Date.now();
