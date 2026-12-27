@@ -833,9 +833,28 @@ function vMoney(){
   <h2>収支の推移</h2>${plot(me.filter(b=>!b.paper&&b.payout!=null))}
   <h2>月ごとの収支</h2>${tbl("月",[...new Set(me.filter(b=>!b.paper).map(b=>b.date.slice(5,7)))].sort().map(m=>[+m+"月",me.filter(b=>!b.paper&&b.date.slice(5,7)===m)]))}
   ${(()=>{const M={};for(const b of me){if(b.paper)continue;const res=resOf(b.race),z=res&&settleAll(b.lines||[],res);if(!z)continue;b.lines.forEach((l,i)=>{const x=M[l.type.replace(/流し$/,"")]??={n:0,h:0,s:0,b:0};x.n++;x.h+=z.lines[i].hits.length?1:0;x.s+=l.amount;x.b+=z.lines[i].back})}const l=Object.entries(M).sort((a,b)=>b[1].s-a[1].s);return l.length?`<h2>券種ごと</h2><table class="runs"><tr><td><b>券種</b></td><td>購入</td><td>回収率</td><td>収支</td></tr>${l.map(([n,x])=>`<tr><td><b>${esc(n)}</b><br><span class="sub">${x.n}回・的中${x.h}（${rate(x)}）</span></td><td>${yen(x.s)}</td><td>${back(x)}</td><td><b class="${x.b<x.s?"red":"good"}">${sg(x.b-x.s)}</b></td></tr>`).join("")}</table>`:""})()}
-  <h2>レースの格ごと</h2>${tbl("格",Object.values(TIER).map(t=>[t.t,me.filter(b=>!b.paper&&tier(b)===t)]).filter(x=>x[1].length))}
+  <h2>レースの格ごと</h2>${tbl("格",[[1,"G1"],[2,"G2"],[3,"G3"],[0,"その他"]].map(([g,t])=>[t,me.filter(b=>!b.paper&&gc(b)===g)]))}
   <h2>年ごとの成績</h2><p class="sub">毎年の記録はずっと残り、ここで比べられます。</p>${tbl("年",[...years.map(v=>[v+"年",bets.filter(b=>!b.paper&&!b.skip&&b.date.startsWith(v))]).filter(x=>x[1].length),["通算",bets.filter(b=>!b.paper&&!b.skip)]].filter(x=>x[1].length))}
-  <p style="margin-top:24px"><button data-go="tickets">買った馬券を1枚ずつ見る</button></p></div>`;
+  <p style="margin-top:24px"><button class="p cta" data-go="report">${y}年のまとめを見る（どんなレースで当てているか）</button></p><p style="margin-top:10px"><button data-go="tickets">買った馬券を1枚ずつ見る</button></p></div>`;
+}
+/* 1年のまとめ。買ったレースを、締切のオッズと頭数で分けて数える。買い方は1本ずつ数える */
+const formOf=l=>{const n=x=>(x||[]).length;return l.mid?`${l.type} ${n(l.names)}−${n(l.mid)}−${n(l.to)}`:l.cols?`${l.type}${l.box?" ボックス":l.multi?" マルチ":""}${l.pts?`（${l.pts}点）`:""}`:l.type==="3連単マルチ"?`3連単 ${n(l.names)}頭軸マルチ`:l.type};
+function report$(y){
+  const F=bought$().filter(b=>b.date.startsWith(y)&&b.payout!=null),A=F.map(b=>{const r=S.races[b.race],res=resOf(b.race);if(!r||!res)return null;const run=(res.order||[]).filter(o=>o.o),f=run.slice().sort((a,b)=>a.o-b.o)[0],z=settleAll(b.lines||[],res),main=(b.lines||[]).find(l=>/^3連複/.test(l.type))||(b.lines||[])[0],ax=main&&run.find(o=>o.n===(main.names||main.cols?.[0]||[])[0]);return{b,r,n:run.length,o:f?.o||0,z,ax}}).filter(Boolean);
+  const G=(t,k,ord)=>{const M={};for(const a of A){const x=k(a);if(x==null)continue;const q=M[x]??={n:0,h:0,s:0,b:0};q.n++;q.h+=a.b.payout>0?1:0;q.s+=a.b.stake;q.b+=a.b.payout}return{t,l:Object.entries(M).sort((a,b)=>ord?ord.indexOf(a[0])-ord.indexOf(b[0]):b[1].n-a[1].n)}};
+  const U={};for(const a of A)if(a.z)a.b.lines.forEach((l,i)=>{const q=U[formOf(l)]??={n:0,h:0,s:0,b:0};q.n++;q.h+=a.z.lines[i].hits.length?1:0;q.s+=l.amount;q.b+=a.z.lines[i].back});
+  const age=r=>/^2歳/.test(r.name)||r.kinds?.includes("2歳戦")||/ホープフル|2歳/.test(r.name)?"2歳戦":/^3歳(未|1|2|オ)/.test(r.name)?"3歳戦":"3歳以上など",sf=c=>/^障/.test(c)?"障害":/^ダ/.test(c)?"ダート":"芝",km=c=>{const d=+(String(c).match(/\d{4}/)||[0])[0];return!d||/^障/.test(c)?null:d<=1400?"1400m以下":d<=1800?"1500〜1800m":d<=2200?"1900〜2200m":"2300m以上"};
+  const race=[G("格",a=>["その他","G1","G2","G3"][gc(a.r)],["G1","G2","G3","その他"]),G("頭数",a=>a.n<=10?"10頭以下":a.n<=14?"11〜14頭":"15頭以上",["10頭以下","11〜14頭","15頭以上"]),G("1番人気のオッズ",a=>!a.o?null:a.o<2?"1倍台":a.o<3?"2倍台":a.o<4?"3倍台":"4倍以上",["1倍台","2倍台","3倍台","4倍以上"]),G("荒れそうの印",a=>a.n>=15&&a.o>=3?"荒れそう":a.n<=10?"堅そう":"印なし",["荒れそう","印なし","堅そう"]),G("競馬場",a=>a.r.place),G("芝とダート",a=>sf(a.r.course)),G("距離",a=>km(a.r.course),["1400m以下","1500〜1800m","1900〜2200m","2300m以上"]),G("年齢",a=>age(a.r)),G("使った金額",a=>a.b.stake<=900?"900円以下":a.b.stake<=2000?"1,000〜2,000円":"2,001円以上",["900円以下","1,000〜2,000円","2,001円以上"])];
+  const buy=[{t:"買い方の形",l:Object.entries(U).sort((a,b)=>b[1].n-a[1].n)},G("軸にした馬の人気",a=>!a.ax?null:a.ax.k===1?"1番人気":a.ax.k<=3?"2〜3番人気":"4番人気以下",["1番人気","2〜3番人気","4番人気以下"])];
+  const all=[...race,...buy].flatMap(g=>g.l.map(([k,x])=>({g:g.t,k,...x}))),big=all.filter(x=>x.n>=10&&x.n<A.length),best=big.slice().sort((a,b)=>b.b/b.s-a.b/a.s)[0],worst=big.slice().sort((a,b)=>a.b/a.s-b.b/b.s)[0],hit=big.slice().sort((a,b)=>b.h/b.n-a.h/a.n)[0],top=A.filter(a=>a.b.payout>0).sort((a,b)=>b.b.payout-a.b.payout).slice(0,5);
+  return{n:A.length,race,buy,best,worst,hit,top};
+}
+function vReport(){
+  const y=S.year||today().slice(0,4),R=report$(y),T=g=>g.l.length?`<h3 style="margin-top:20px">${g.t}</h3><table class="runs">${g.l.map(([k,x])=>`<tr><td><b>${esc(k)}</b><br><span class="sub">${x.n}回・的中${x.h}（${rate(x)}）${x.n<10?" 少":""}</span></td><td>${back(x)}</td><td><b class="${x.b<x.s?"red":"good"}">${sg(x.b-x.s)}</b></td></tr>`).join("")}</table>`:"",P=(t,x,v)=>x?`<div class="li"><span class="sub">${t}</span><br><b>${esc(x.g)}：${esc(x.k)}</b>　${v(x)}<span class="sub">（${x.n}回）</span></div>`:"";
+  return`<header class="rh"><div class="w"><button data-go="money" class="bk">‹ 収支</button><div class="rt"><h1>${y}年のまとめ</h1></div><p>どんなレースを、どの買い方で当てているか</p></div></header><div class="w">${stBox(`${y}年の成績`,stat(y))}
+  ${R.n?`${R.best?`<h2>ひと目で</h2>${P("いちばん回収率が高い",R.best,x=>back(x))}${P("いちばん当たりやすい",R.hit,x=>rate(x))}${P("いちばん苦手",R.worst,x=>back(x))}`:""}<p class="note">${R.n<100?`いま${R.n}レースです。100レースくらいたまるまでは、良くても悪くても偶然の可能性があります。`:""}「少」は10回未満の項目です。数字は、買ったレースの回収率と収支です。</p>
+  ${R.top.length?`<h2>大きかった当たり</h2>${R.top.map(a=>`<button class="wl" style="grid-template-columns:minmax(0,1fr) auto" data-go="race-${esc(a.r.id)}" data-tab="result"><span><b>${md(a.b.date)} ${esc(a.r.place)}${esc(nm(a.r))}</b><br><span class="sub">${esc((a.z?a.b.lines.filter((l,i)=>a.z.lines[i].hits.length):a.b.lines).map(formOf).join("、"))}</span></span><b class="good">${yen(a.b.payout)}</b></button>`).join("")}`:""}
+  <h2>どんなレースで当てているか</h2>${R.race.map(T).join("")}<h2>どの買い方で当てているか</h2>${R.buy.map(T).join("")}`:`<p class="note">${y}年の結果が出た馬券は、まだありません。買って結果が入ると、ここにたまっていきます。</p>`}</div>`;
 }
 function vYear(){
   const ys=yrs().filter(v=>v>="2027"),y=ys.includes(S.cy)?S.cy:ys.includes(today().slice(0,4))?today().slice(0,4):ys[0];
@@ -866,7 +885,7 @@ function vHelp(){
   <h2>買い方</h2>${STY.map(x=>st(x[1],x[2]+"。")).join("")}<h2>買い方の選び方</h2>${st("1番人気が1倍台","基本は見送り。買うなら500〜1,000円の西村流。")}${st("2倍台","西村流。")}${st("3倍以上","軸2頭。")}${st("堅いと思った重賞","しぼる。")}<p class="sub">2倍と3倍の線は目安です。結果を見て直します。</p>
   <h2>金額ごとの型</h2>${kata$()}<p>軸はどれも同じ人気馬です。「軸2頭」は、それに穴馬を加えた2頭を1頭目に置きます。そのぶん、当たっても買った額より少ないことが、当たりの3回に1回くらいあります。2,000円以上の3連複は、西村流が「1−3−7」。1は人気馬、3は人気どころ1頭と穴馬2頭、7はその3頭に中穴と大穴1頭を足した7頭です。ワンチャンは「1−4−6」。4に超大穴も入れ、6にもう1頭の大穴を足すので、大穴が2頭来ても拾えます。出走が少ないときは頭数を減らします。単勝は20倍以上の穴馬だけです。ワイドと複勝は買いません。</p>
   <h2>数字の読み方</h2>${st("回収率の見込み","100%なら、買った分がそのまま戻る計算。目標は100〜150%。100%を切ったら、金額を下げるか見送る。")}${st("旨味","AIの勝率×オッズ。1.0を超えると割安。")}${st("フォーメーション","「1−3−7」は、1頭目が1頭、2頭目が3頭、3頭目が7頭（2頭目の3頭を含む）という意味。1〜3着の順番は自由。")}${st("1着固定","軸が1着で、2着と3着が相手の中なら当たり。")}${st("取りガミ","当たったのに、買った分より少なく戻ること。買い目を組むときに避けている。")}
-  <h2>毎年の追い方</h2>${st("収支","年を選ぶと、月ごと、格ごとの成績が出る。一番下の「年ごとの成績」で、毎年の結果と通算を比べる。")}${st("収支","的中率、回収率、プラスマイナスがいつでも見られる。負けた分は「マイナスカウンター」にたまり、15万円で注意、30万円で「今年は終わりか重賞だけ」と知らせる。月、券種、レースの格、年ごとの成績も出る。")}${st("年末","「実験」のCSVを保存し、1年分を振り返って翌年の予算とロジックを決める。")}
+  <h2>毎年の追い方</h2>${st("収支","年を選ぶと、月ごと、格ごとの成績が出る。一番下の「年ごとの成績」で、毎年の結果と通算を比べる。")}${st("収支","的中率、回収率、プラスマイナスがいつでも見られる。負けた分は「マイナスカウンター」にたまり、15万円で注意、30万円で「今年は終わりか重賞だけ」と知らせる。月、券種、レースの格、年ごとの成績も出る。「まとめを見る」で、どんなレースをどの買い方で当てているかが分かる。")}${st("年末","「実験」のCSVを保存し、1年分を振り返って翌年の予算とロジックを決める。")}
   <h2>印の意味</h2><p><b class="red">◎</b> AIの勝率1位、<b class="red">○</b> 2位、<b class="red">▲</b> 3位、<b class="red">☆</b> 10倍以上の穴、<b class="red">△</b> 押さえ。「おすすめ」は勝率ではなく旨味で選ぶので、◎と違うことがあります。</p>
   <h2>どういうロジックか</h2>${st("1 みんなの評価","単勝オッズを勝率に直す。大勢がお金を賭けた結果なので、一番の土台にする。")}${st("2 AIの採点","Claudeが実績、適性（コースと距離）、状態（調教）、傾向（過去10年）を−2から+2で採点。枠の有利不利も足す。")}${st("3 勝率を直す","1点につき約13%だけ勝率を上げ下げし、全馬の合計を100%にそろえる。")}${st("4 旨味を出す","AIの勝率×オッズ。1.0なら賭けた分がちょうど戻る計算。")}
   ${h?.mp?`<div class="note"><b>${esc(r.name)}の${esc(h.n)}なら</b><br>オッズ${esc(h.odds)}倍から見た勝率は${pc(h.mp)}。採点の合計が${h.f.reduce((a,b)=>a+b,0)>0?"+":""}${h.f.reduce((a,b)=>a+b,0)}点なので、AIの勝率は${pc(h.p)}。<br>${pc(h.p)}×${esc(h.odds)}倍で、旨味は<b>${h.ev.toFixed(2)}</b>です。</div>`:""}
@@ -877,8 +896,8 @@ function vHelp(){
 function render(force){
   const a=document.activeElement;if(!force&&a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=="range"){later=true;return}later=false;
   const h=decodeURIComponent(location.hash.slice(1))||"home",id=h.startsWith("race-")?h.slice(5):"",r=S.races[id],fid=a?.id;
-  $("#app").innerHTML=S.need?vSetup():S.err?`<div class="w"><h1 style="margin-top:32px">開けませんでした</h1><p class="note">${esc(S.err)}</p></div>`:!S.loaded?`<div class="hero"><div class="w" style="padding-bottom:28px"><h1>西村競馬ノート</h1><p>読み込んでいます…</p></div></div>`:id?(r?vRace(r):`<div class="w"><p class="note">このレースは見つかりません。</p></div>`):/^day-\d{4}-\d\d-\d\d$/.test(h)?vDay(h.slice(4)):h==="tickets"||/^tickets-\d{4}-\d\d-\d\d$/.test(h)?vTickets(h.slice(8)):h==="answers"||/^answers-\d{4}-\d\d-\d\d$/.test(h)?vAnswers(h.slice(8)):h==="add"||h.startsWith("add-")?vAdd(h.slice(4)):h==="more"?vMore():h==="money"?vMoney():h==="year"?vYear():h==="style"?vStyle():h==="lab"?vLab():h==="help"?vHelp():vHome();
-  $("#nav").hidden=!!S.need;const cur=id||h.startsWith("day-")?"home":/^(add|tickets)/.test(h)?"tickets":h.startsWith("answers")?"answers":/^(style|help|year|lab)$/.test(h)?"more":h;$("#nav").innerHTML=[["home","レース"],["tickets","買った馬券"],["answers","答え合わせ"],["money","収支"],["more","その他"]].map(([k,t])=>`<button data-go="${k}" ${k===cur?'aria-current="page"':""}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>${t}</button>`).join("");
+  $("#app").innerHTML=S.need?vSetup():S.err?`<div class="w"><h1 style="margin-top:32px">開けませんでした</h1><p class="note">${esc(S.err)}</p></div>`:!S.loaded?`<div class="hero"><div class="w" style="padding-bottom:28px"><h1>西村競馬ノート</h1><p>読み込んでいます…</p></div></div>`:id?(r?vRace(r):`<div class="w"><p class="note">このレースは見つかりません。</p></div>`):/^day-\d{4}-\d\d-\d\d$/.test(h)?vDay(h.slice(4)):h==="tickets"||/^tickets-\d{4}-\d\d-\d\d$/.test(h)?vTickets(h.slice(8)):h==="answers"||/^answers-\d{4}-\d\d-\d\d$/.test(h)?vAnswers(h.slice(8)):h==="add"||h.startsWith("add-")?vAdd(h.slice(4)):h==="more"?vMore():h==="money"?vMoney():h==="report"?vReport():h==="year"?vYear():h==="style"?vStyle():h==="lab"?vLab():h==="help"?vHelp():vHome();
+  $("#nav").hidden=!!S.need;const cur=id||h.startsWith("day-")?"home":/^(add|tickets)/.test(h)?"tickets":h.startsWith("answers")?"answers":h==="report"?"money":/^(style|help|year|lab)$/.test(h)?"more":h;$("#nav").innerHTML=[["home","レース"],["tickets","買った馬券"],["answers","答え合わせ"],["money","収支"],["more","その他"]].map(([k,t])=>`<button data-go="${k}" ${k===cur?'aria-current="page"':""}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>${t}</button>`).join("");
   if(fid&&fid.startsWith("s-w"))document.getElementById(fid)?.focus();
 }
 const curRace=()=>S.races[decodeURIComponent(location.hash.slice(1)).replace(/^race-/,"")];
@@ -1045,7 +1064,7 @@ async function openStore(){
   return s;
 }
 /* 新しい版が出ていたら、入力の途中でなければ自動で読み直す。ホーム画面のアプリは前の画面を持ち続けるため */
-const VER="0d8c8532e0";let verAt=0;
+const VER="ffa42c2e89";let verAt=0;
 const typing=()=>S.busy||S.ob||S.need||S.tf?.lines.length||S.tf?.cols.some(c=>c.length)||Object.values(S.draft).some(v=>String(v??"").trim())||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");
 async function checkVer(force){
   if(!force&&Date.now()-verAt<6e4)return;verAt=Date.now();
