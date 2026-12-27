@@ -62,7 +62,7 @@ h2{font-size:20px;margin:28px 0 8px}
 .mvs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:2px 0 10px}.mvs .rno{background:#fff;color:#14663a;border-radius:6px;padding:7px 12px;font-size:18px}.mv{justify-self:start;min-width:84px;min-height:44px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.7);border-radius:8px;font-size:17px;font-weight:800}.mv:last-child{justify-self:end}
 .pt{display:flex;margin:12px 0 4px;border-bottom:1px solid var(--line)}.pt button{flex:1;border:0;border-radius:0;background:none;min-height:50px;padding:4px;font-size:18px;color:var(--sub)}.pt small{font-size:13px;font-weight:500;margin-left:6px}.pt button[aria-selected=true]{color:var(--good);box-shadow:inset 0 -3px var(--good);font-weight:900}
 .ost{text-decoration:none;color:var(--ink);min-height:44px;padding:8px 14px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:12px;background:var(--soft);border:0;font-size:14px;font-weight:500;text-align:left}.ost b{color:var(--good);white-space:nowrap}
-.seg{display:flex;width:100%}.seg button{flex:1;border-radius:0;padding:6px;font-size:15px;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px;margin:0}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg{display:flex;width:100%}.seg button{flex:1;border-radius:0;padding:6px;font-size:15px;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px;margin:0}.seg button:last-child{border-radius:0 8px 8px 0}.s4 button{padding:6px 0;font-size:14px;white-space:nowrap}
 .h summary,.hd{display:grid;grid-template-columns:30px 24px minmax(0,1fr) 52px 48px;gap:7px;align-items:center}.h summary{padding:9px 0}.hd{border:0;margin-top:12px;font-size:13px;color:var(--sub);padding-bottom:4px;white-space:nowrap}.hd span:nth-child(n+4){text-align:right}
 .h[open]{background:var(--soft);margin:0 -16px;padding:0 16px}.h .d{padding-left:0}.h[open] .f i{background:var(--line)}.hn{display:block;font-size:16px;font-weight:900;line-height:1.35}.h .sub{font-size:13px}.mk{font-size:22px}.num{font-size:17px}.num small b.ok{background:var(--good);color:var(--bg);border-radius:3px;padding:1px 5px;font-size:13px}
 .no{display:inline-grid;place-items:center;width:30px;height:38px;border:1px solid #8a938c;border-radius:4px;font-weight:900;font-size:17px;line-height:1;font-variant-numeric:tabular-nums}.no.nn{color:var(--sub);background:var(--soft);border-color:var(--line)}
@@ -656,17 +656,31 @@ function vAnsCal(){
   <div class="mt"><b>${+m.slice(5)}月の合計</b><span>${M.n?`${M.n}レース中${M.h}的中　${df(M.b,M.s)}`:"結果なし"}</span></div><p class="sub" style="margin-top:6px">数字は、おすすめを予想どおり買った場合の収支です。日を押すと、レースごとの当たり外れが見られます。</p>
   ${all.length?`<h2>選んだ馬の通算</h2>${du.map(([t,a,b,n])=>`<div style="margin-top:10px"><div class="row sp"><b>${t}</b><span>${n}レース中 1着${a}回、3着以内${b}回</span></div><div class="bar"><i style="width:${n?b/n*100:0}%"></i></div></div>`).join("")}<p class="sub">${Y.n<100?"まだレース数が少ないので、良くても悪くても偶然の可能性があります。":""}</p>`:""}</div>`;
 }
+/* 1レースを、いまある買い方すべてで照合する。当たり = どれか1つでも的中 */
+const allOf=x=>STY.map(([k,t])=>{const ln=x.p.by?.[k]||[];return ln.length?{k,t,s:ln.reduce((a,l)=>a+l.amount,0),z:settleAll(ln,x.res)}:{k,t}});
+function vAnsAll(d,A,seg,hd,R,duo$,ref){
+  const W=A.L.map(x=>({x,a:allOf(x)})),V=W.filter(w=>w.a.some(q=>q.z)),hit=w=>w.a.some(q=>q.z?.hit),H=V.filter(hit),rec=V.filter(w=>RECS.includes(w.x.p.level)),sum=l=>({n:l.length,h:l.filter(q=>q.z.hit).length,s:l.reduce((a,q)=>a+q.s,0),b:l.reduce((a,q)=>a+q.z.back,0)}),all=V.flatMap(w=>w.a.filter(q=>q.z)),T=sum(all),few=STY.some((_,i)=>{const n=V.filter(w=>w.a[i].z).length;return n&&n<V.length});
+  const row=({x,a})=>{const r=x.r,h=hit({a}),any=a.some(q=>q.z),chip=n=>{const q=r.horses.find(z=>z.n===n);return q?no$(q):""};return`<button class="race" data-go="race-${esc(r.id)}" data-tab="result"><span class="rno">${r.rn?r.rn+"R":"−"}<small>${esc(r.time)}</small></span><span><span class="rn"><b>${esc(r.name)}</b>${gr(r)}</span><span class="res">${x.res.order.filter(o=>o.p&&o.p<=3).map(o=>`<small>${o.p}着</small>${chip(o.n)}`).join("")}</span><span class="sub">${a.filter(q=>q.z).map(q=>`<span style="white-space:nowrap">${q.t} ${q.z.hit?`<b class="good">${yen(q.z.back)}</b>`:"×"}</span>`).join("　")||"買い目なし"}</span></span><span class="rr">${any?`<span class="st ${h?"hit":""}">${h?"当たり":"はずれ"}</span>`:"-"}</span></button>`};
+  return`<div class="hero"><div class="w"><button data-go="answers" class="bk" style="margin:0;background:none;color:#fff;border:0">‹ カレンダー</button><p>${md(d)}　予想は当たった？</p><h1 style="font-size:32px;margin-top:4px;white-space:nowrap">${V.length}レース中 ${H.length}的中</h1><p>${rec.length?`そのうち、おすすめ（勝負・買い）は${rec.length}レース中${rec.filter(hit).length}的中。`:"この日は勝負と買いのレースがありませんでした。"}</p></div></div>
+  <div class="w">${seg}
+  <div style="overflow-x:auto"><table class="ans" style="margin-top:12px">${hd("")}${STY.map(([,t],i)=>{const l=V.map(w=>w.a[i]).filter(q=>q.z);return l.length?R(t,sum(l)):""}).join("")}${R("全部の合計",T)}${A.me.n?R("実際の購入",A.me,"me"):""}</table></div>
+  <p class="sub" style="margin-top:8px">見送りも入れた全レースの数字です。「当たり」は、どれか1つの買い方でも的中したレース。上の買い方を押すと、それだけの答え合わせになります。${few?"「軸2頭」は12/27の昼に足したので、レース数が少なくなっています。":""}${ref?"この日の買い目は、発走前の予想から、発走時点の組み方で後から作り直しました。":"買い目は発走前に残したものです。"}</p>
+  ${duo$}
+  <h2>レースごと</h2><p class="sub">金額は戻った額。押すと、着順と買い目の当たり外れが見られます。</p>${[...new Set(W.map(w=>w.x.r.place))].map(p=>`<h3 class="pl">${esc(p)}<small>${V.filter(w=>w.x.r.place===p).length}レース中 ${H.filter(w=>w.x.r.place===p).length}的中</small></h3>${W.filter(w=>w.x.r.place===p).sort((a,b)=>(a.x.r.rn||99)-(b.x.r.rn||99)).map(row).join("")}`).join("")}</div>`;
+}
 function vAnswers(q$){
   if(!q$)return vAnsCal();
   const D=ansDays(),d=D.includes(q$)?q$:null,k=stOf();
   if(!d)return`<header class="rh"><div class="w"><button data-go="answers" class="bk">‹ カレンダー</button><div class="rt"><h1>${md(q$)}</h1></div></div></header><div class="w"><p class="note">この日の結果は、まだ入っていません。</p></div>`;
   const n0=v=>Math.round(v).toLocaleString("ja-JP"),A=dayAns(d,k),R=(t,x,c="")=>`<tr class="${c}"><td><b>${t}</b></td><td>${x.h}/${x.n}</td><td>${n0(x.s)}</td><td>${n0(x.b)}</td><td><b class="${x.b>x.s?"good":x.b<x.s?"red":""}">${sg(x.b-x.s).replace("円","")}</b></td></tr>`,hd=t=>`<tr><th>${t}</th><th>的中</th><th>買った円</th><th>戻った円</th><th>差し引き円</th></tr>`,ref=A.L.some(x=>x.p.after);
   const du=[0,1,2,3].map(i=>{const l=A.L.filter(x=>x.p.duo[i]).map(x=>placeOf(x.res,x.p.duo[i])||99);return[DN[i],l.filter(p=>p===1).length,l.filter(p=>p<=3).length,l.length]}).filter(x=>x[3]);
-  return`<div class="hero"><div class="w"><button data-go="answers" class="bk" style="margin:0;background:none;color:#fff;border:0">‹ カレンダー</button><p>${md(d)}　おすすめを予想どおり買っていたら</p><h1 style="font-size:40px;margin-top:4px">${A.rec.n?sg(A.rec.b-A.rec.s):"おすすめなし"}</h1><p>${A.rec.n?`${A.rec.n}レース買って${A.rec.h}レース的中。${yen(A.rec.s)}が${yen(A.rec.b)}。`:"この日は勝負と買いのレースがありませんでした。"}</p></div></div>
-  <div class="w"><h2>買い方を変えて比べる</h2><span class="seg">${STY.map(([q,t])=>`<button data-a="as" data-v="${q}" aria-pressed="${k===q}">${t}</button>`).join("")}</span>
+  const duo$=`<h2>選んだ馬は来たか</h2>${du.map(([t,a,b,n])=>`<div style="margin-top:10px"><div class="row sp"><b>${t}</b><span>${n}レース中 1着${a}回、3着以内${b}回</span></div><div class="bar"><i style="width:${n?b/n*100:0}%"></i></div></div>`).join("")}`,seg=`<h2>全部と、買い方ごと</h2><span class="seg s4">${[["","全部"],...STY].map(([q,t])=>`<button data-a="aw" data-v="${q}" aria-pressed="${(S.aw||"")===q}">${t}</button>`).join("")}</span>`;
+  if(!S.aw)return vAnsAll(d,A,seg,hd,R,duo$,ref);
+  return`<div class="hero"><div class="w"><button data-go="answers" class="bk" style="margin:0;background:none;color:#fff;border:0">‹ カレンダー</button><p>${md(d)}　${STY.find(x=>x[0]===k)[1]}で、おすすめを予想どおり買っていたら</p><h1 style="font-size:40px;margin-top:4px">${A.rec.n?sg(A.rec.b-A.rec.s):"おすすめなし"}</h1><p>${A.rec.n?`${A.rec.n}レース買って${A.rec.h}レース的中。${yen(A.rec.s)}が${yen(A.rec.b)}。`:"この日は勝負と買いのレースがありませんでした。"}</p></div></div>
+  <div class="w">${seg}
   <div style="overflow-x:auto"><table class="ans" style="margin-top:12px">${hd("")}${R("おすすめ",A.rec)}${R("全レース",A.all)}${A.me.n?R("実際の購入",A.me,"me"):""}</table></div>
   <p class="sub" style="margin-top:8px">「おすすめ」は勝負と買いのレースだけ。金額は、判定ごとの提案額で計算。払戻は実際の金額です。${ref?"この日の買い目は、発走前の予想から、発走時点の組み方で後から作り直しました。":"買い目は発走前に残したものです。"}</p>
-  <h2>選んだ馬は来たか</h2>${du.map(([t,a,b,n])=>`<div style="margin-top:10px"><div class="row sp"><b>${t}</b><span>${n}レース中 1着${a}回、3着以内${b}回</span></div><div class="bar"><i style="width:${n?b/n*100:0}%"></i></div></div>`).join("")}
+  ${duo$}
   <h2>レースごと</h2><p class="sub">押すと、着順と買い目の当たり外れが見られます。</p>${[...new Set(A.L.map(x=>x.r.place))].map(p=>`<h3 class="pl">${esc(p)}</h3>${A.L.filter(x=>x.r.place===p).sort((a,b)=>(a.r.rn||99)-(b.r.rn||99)).map(x=>ansRow(x.r,k)).join("")}`).join("")}
 </div>`;
 }
@@ -879,7 +893,7 @@ const act={
     if(!win||!(wpay>=100))return say("勝ち馬と、100円以上の払戻を入れてください。");delete S.draft.win;const memo=$("#memo").value.slice(0,2000);delete S.draft.wpay;delete S.draft.memo;if(await setPick(r,{win,wpay,memo,rdate:r.date}))say("結果を保存しました。")},
   async pay(b){const id=b.dataset.n,raw=$("#pay-"+id).value.replace(/[,円\s]/g,"");if(!/^\d+$/.test(raw))return say("金額を数字で入れてください。");S.bets[id]={...S.bets[id],payout:+raw,auto:false};delete S.draft["pay-"+id];render(true);if(await save("bets/"+id,S.bets[id]))say("保存しました。")},
   async del(b){const id=b.dataset.n;if(S.del!==id){S.del=id;return render(true)}S.del=null;try{await store.del("bets/"+id);delete S.bets[id];say("削除しました。")}catch{say("削除できませんでした。")}render(true)},
-  as(b){S.as=b.dataset.v;render(true)},cm(b){(S.cm??={})[b.dataset.k]=b.dataset.v;render(true)},
+  as(b){S.as=b.dataset.v;render(true)},aw(b){S.aw=b.dataset.v;if(S.aw)S.as=S.aw;render(true)},cm(b){(S.cm??={})[b.dataset.k]=b.dataset.v;render(true)},
   async askc(b){try{await navigator.clipboard.writeText(b.dataset.v);say("コピーしました。Claudeのチャットに貼ってください。")}catch{say(b.dataset.v)}},
   async o1(){if(S.ob)return;const r=curRace();S.ob="1";render(true);const ok=await pullOdds(r);S.ob="";render(true);if(ok){const x=S.races[r.id];say(oldOdds(x)?`最新ではありません。netkeibaから取れるのが${stamp(x.oddsAt).replace(/^.*\)\s*/,"")}までのオッズです。`:"オッズを新しくして、買い目を計算し直しました。")}},
   async oall(b){if(S.ob)return;const L=list().filter(r=>r.date===b.dataset.v&&r.nk&&Date.now()<startAt(r));let n=0,g=0,o=0;for(const r of L){S.ob=`${++n}/${L.length}`;render(true);if(await pullOdds(r,true)){g++;if(oldOdds(S.races[r.id]))o++}else if(!g&&n===2)break;await new Promise(z=>setTimeout(z,700))}S.ob="";render(true);say(g?`${g}レースのオッズを取りました。${o?`うち${o}レースは10分より前の古いオッズです。`:""}`:"オッズを取れませんでした。少し待ってからお試しください。")},tp(){S.tp=!S.tp;render(true)},
@@ -906,7 +920,7 @@ document.addEventListener("change",e=>{const t=e.target,d=t.dataset;
   else if(d.s){if(d.s==="jockeys")setSet({jockeys:t.value.slice(0,200)},true);else{const n=+t.value,ok=n>=100&&n<=1e7&&n%100===0;if(!ok){say("100円単位で入れてください。");t.value=S.set[d.s];return}S.amt={};setSet({[d.s]:n},true)}}
   else if(d.h){const r=JSON.parse(JSON.stringify(curRace())),h=r.horses.find(x=>x.n===d.n),v=t.value.trim()===""?null:+t.value,mx={odds:999,waku:8,no:18}[d.h];if(v!==null&&(!(v>=1&&v<=mx)||(d.h!=="odds"&&!Number.isInteger(v)))){say("数字を確認してください。");t.value=h[d.h]??"";return}h[d.h]=v;if(d.h==="odds")r.oddsAt=Date.now();S.races[r.id]=r;delete S.amt[r.id];save("races/"+r.id,r);soon()}});
 document.addEventListener("focusout",()=>setTimeout(()=>later&&render(),250));
-addEventListener("hashchange",()=>{delete S.draft.win;delete S.draft.wpay;delete S.draft.memo;delete S.draft.rpay;if(!/^#(race-|lab|help)/.test(location.hash))delete S.draft.why;S.del=null;S.tab=S.nt||null;S.nt=null;S.imp=null;delete S.draft.otx;const jp=S.jp;S.jp=null;if(!jp)S.hb=null;render(true);scrollTo(0,0);jp?.()});
+addEventListener("hashchange",()=>{delete S.draft.win;delete S.draft.wpay;delete S.draft.memo;delete S.draft.rpay;if(!/^#(race-|lab|help)/.test(location.hash))delete S.draft.why;S.del=null;S.tab=S.nt||null;S.nt=null;S.imp=null;delete S.draft.otx;if(!/^#(answers-|race-)/.test(location.hash))S.aw="";const jp=S.jp;S.jp=null;if(!jp)S.hb=null;render(true);scrollTo(0,0);jp?.()});
 
 /* ===== 引っ越し版の保存: 受付窓口（Googleスプレッドシート）と同期する =====
    端末に写しを置くので、電波がなくても見られる。書いた分は「まだ送っていない」列に入れ、つながったら送る */
@@ -966,7 +980,7 @@ async function openStore(){
   return s;
 }
 /* 新しい版が出ていたら、入力の途中でなければ自動で読み直す。ホーム画面のアプリは前の画面を持ち続けるため */
-const VER="5eb9203cd0";let verAt=0;
+const VER="b4d71008d8";let verAt=0;
 const typing=()=>S.busy||S.ob||S.need||S.tf?.lines.length||S.tf?.cols.some(c=>c.length)||Object.values(S.draft).some(v=>String(v??"").trim())||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");
 async function checkVer(force){
   if(!force&&Date.now()-verAt<6e4)return;verAt=Date.now();
