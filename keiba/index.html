@@ -367,14 +367,24 @@ async function pullOdds(r,quiet){
   if(!store?.odds||!r?.nk||Date.now()>=startAt(r)+3e5)return false;tryAt[r.id]=Date.now();
   let j;try{j=await store.odds(r.nk)}catch(e){if(!quiet)say(e?.code==="op"?"受付窓口がまだ古い版です。更新すると使えます。":"オッズを取れませんでした。少し待ってからお試しください。");return false}
   if(!j.ready){if(!quiet)say("まだオッズが出ていません。");return false}
-  /* netkeiba は会員でないと古いオッズを返すことがある。手元のほうが新しければ、そのまま使う */
+  /* 予備の netkeiba は会員でないと古いオッズを返すことがある。手元のほうが新しければ、そのまま使う */
   const got=Date.parse(String(j.at).replace(" ","T")+"+09:00");if(got>0&&S.races[r.id].oddsAt>=got&&!S.races[r.id].oddsKind)return true;
-  const q=JSON.parse(JSON.stringify(S.races[r.id])),was=JSON.stringify(q.horses.map(h=>h.odds));for(const h of q.horses)if(!h.out&&j.odds[h.no]>=1)h.odds=j.odds[h.no];
+  const q=JSON.parse(JSON.stringify(S.races[r.id])),was=JSON.stringify(q.horses.map(h=>[h.odds,!!h.out]));for(const h of q.horses){if(!h.out&&j.odds[h.no]>=1)h.odds=j.odds[h.no];if(j.out?.includes(h.no))h.out=true}
   const at=Date.parse(String(j.at).replace(" ","T")+"+09:00");q.oddsAt=at>0?at:Date.now();q.asof=iso(q.oddsAt);const sl=sale(q.date);q.oddsKind=sl&&q.oddsAt<sl?"想定":"";
-  if(was===JSON.stringify(q.horses.map(h=>h.odds))&&S.races[r.id].oddsAt===q.oddsAt)return true;
+  if(was===JSON.stringify(q.horses.map(h=>[h.odds,!!h.out]))&&S.races[r.id].oddsAt===q.oddsAt)return true;
   S.races[r.id]=q;delete S.amt[r.id];const ok=await save("races/"+r.id,q);render();setTimeout(freeze,800);return ok;
 }
-function autoOdds(r){const sl=sale(r.date);if(store?.odds&&r.nk&&sl&&Date.now()>=sl&&Date.now()<startAt(r)&&days(r.date)<=1&&Date.now()-(r.oddsAt||0)>6e5&&Date.now()-(tryAt[r.id]||0)>3e5&&!r.fix){tryAt[r.id]=Date.now();setTimeout(()=>pullOdds(r,true),50)}}
+/* 発走60分前からは3分、それより前は10分たったら取り直す。オッズが前回と同じ時刻のまま続くときは、間をあけて試す */
+const odDue=r=>{const now=Date.now(),sl=sale(r.date),near=startAt(r)-now<=36e5;return!!(r.nk&&sl&&now>=sl&&now<startAt(r)&&days(r.date)<=1&&!r.fix&&now-(r.oddsAt||0)>(near?18e4:6e5)&&now-(tryAt[r.id]||0)>(near?15e4:3e5))};
+function autoOdds(r){if(store?.odds&&odDue(r)){tryAt[r.id]=Date.now();setTimeout(()=>pullOdds(r,true),50)}}
+/* 開いているあいだ1分ごとに見る。レース画面ならそのレース、一覧なら30分以内に発走する3レースまで */
+let ticking=false;
+async function tick(){
+  if(ticking||!store?.odds||!S.loaded||document.hidden||S.ob)return;ticking=true;
+  try{const r=curRace(),d=/^#day-(.+)$/.exec(location.hash)?.[1],L=r?[r]:d===today()?list().filter(x=>x.date===d&&startAt(x)>Date.now()&&startAt(x)-Date.now()<=18e5).slice(0,3):[];
+    for(const x of L)if(odDue(x)){await pullOdds(x,true);await new Promise(z=>setTimeout(z,700))}}catch{}
+  ticking=false;
+}
 /* 結果: 発走から15分たったレースを、開いたときに自動で取りにいく。数字のつじつまが合わないものは入れない */
 function checkRes(r,x){
   x={...x,order:x.order.filter(o=>!(/取消|除外/.test(o.rank)&&!r.horses.some(h=>h.no===o.no||h.n===o.n)))};
@@ -511,9 +521,9 @@ function vHome(){
 /* 1日分のレース */
 function vDay(d){
   const L=[...list().filter(r=>r.date===d),...progs(true).filter(r=>r.date===d)],G=gradedOn(d).filter(c=>!L.some(r=>r.horses&&r.place===c.place&&(r.name===c.name||gc(r)===gc(c)&&gc(r)))),h=heldOn(d),nd=[...new Set([...list().map(r=>r.date),...calOf("2027").map(c=>c.date),...Object.values(S.calendar).flatMap(c=>(c?.days||[]).map(x=>x.d))])].sort(),pv=nd.filter(x=>x<d).pop(),nx=nd.find(x=>x>d),sl=sale(d);
-  const card=r=>{if(!r.horses)return`<div class="race"><span class="rno">${r.rn}R<small>${esc(r.time)}</small></span><span><span class="rn"><b>${esc(r.name)}</b>${gr(r)}</span><span class="sub">${esc(r.course)}</span></span><span class="rr">${Date.now()<entry(r.date)?`<span class="sub">${md(iso(entry(r.date)))}<br>夕方から</span>`:`<span class="sub">予想なし</span>`}</span></div>`;const rs=resOf(r.id);if(rs)return ansRow(r,stOf());const h=calc(r),x=rec(r,h),b=Object.values(S.bets).some(v=>v.race===r.id);return`<button class="race" data-go="race-${esc(r.id)}"><span class="rno">${r.rn?r.rn+"R":"−"}<small>${esc(r.time)}</small></span><span><span class="rn"><b>${esc(r.name)}</b>${gr(r)}</span><span class="sub">${esc(r.course)}　${h.length}頭</span>${duo(r,h).filter(Boolean).map((q,i)=>`<span class="aim">${["人気","穴馬","穴馬②","超大穴"][i]} <b>${esc(q.n)}</b>${q.odds?` <span style="white-space:nowrap">${(+q.odds).toFixed(1)}倍</span>`:""}</span>`).join("")}</span><span class="rr">${b?`<span class="v b">記録済み</span>`:badge(x)}${b||x.level==="見送り"&&tier(r)!==TIER.ot||x.level==="判定待ち"?"":`<small>${yen(suggest(r,h))}</small>`}</span></button>`};
+  const card=r=>{if(!r.horses)return`<div class="race"><span class="rno">${r.rn}R<small>${esc(r.time)}</small></span><span><span class="rn"><b>${esc(r.name)}</b>${gr(r)}</span><span class="sub">${esc(r.course)}</span></span><span class="rr">${Date.now()<entry(r.date)?`<span class="sub">${md(iso(entry(r.date)))}<br>夕方から</span>`:`<span class="sub">予想なし</span>`}</span></div>`;const rs=resOf(r.id);if(rs)return ansRow(r,stOf());const h=calc(r),x=rec(r,h),b=Object.values(S.bets).some(v=>v.race===r.id);return`<button class="race" data-go="race-${esc(r.id)}"><span class="rno">${r.rn?r.rn+"R":"−"}<small>${esc(r.time)}</small></span><span><span class="rn"><b>${esc(r.name)}</b>${gr(r)}</span><span class="sub">${esc(r.course)}　${h.length}頭${mix&&!r.auto?"　<b>くわしい予想</b>":""}</span>${duo(r,h).filter(Boolean).map((q,i)=>`<span class="aim">${["人気","穴馬","穴馬②","超大穴"][i]} <b>${esc(q.n)}</b>${q.odds?` <span style="white-space:nowrap">${(+q.odds).toFixed(1)}倍</span>`:""}</span>`).join("")}</span><span class="rr">${b?`<span class="v b">記録済み</span>`:badge(x)}${b||x.level==="見送り"&&tier(r)!==TIER.ot||x.level==="判定待ち"?"":`<small>${yen(suggest(r,h))}</small>`}</span></button>`};
   L.sort((a,b)=>a.place===b.place?(a.rn||99)-(b.rn||99):0);
-  const star=r=>gc(r)>0||(r.horses&&["勝負","買い"].includes(rec(r,calc(r)).level)),more=L.filter(r=>!star(r)).length,V=more&&!S.allr&&L.some(star)?L.filter(star):L,pl=[...new Set(L.map(r=>r.place))],cp=pl.includes(S.pl)?S.pl:pl[0],VP=V.filter(r=>r.place===cp),wait=L.filter(r=>r.horses&&r.nk&&Date.now()<startAt(r));
+  const TOP=new Set(L.filter(r=>r.horses&&!gc(r)).map(r=>({r,x:rec(r,calc(r))})).filter(q=>RECS.includes(q.x.level)).sort((a,b)=>RECS.indexOf(a.x.level)-RECS.indexOf(b.x.level)||b.x.pick.ev-a.x.pick.ev).slice(0,5).map(q=>q.r.id)),mix=L.some(r=>r.auto)&&L.some(r=>r.horses&&!r.auto),star=r=>gc(r)>0||TOP.has(r.id),more=L.filter(r=>!star(r)).length,V=more&&!S.allr&&L.some(star)?L.filter(star):L,pl=[...new Set(L.map(r=>r.place))],cp=pl.includes(S.pl)?S.pl:pl[0],VP=V.filter(r=>r.place===cp),wait=L.filter(r=>r.horses&&r.nk&&Date.now()<startAt(r));
   return`<header class="rh"><div class="w"><button data-go="home" class="bk">‹ カレンダー</button><div class="rt"><h1>${md(d)}</h1></div><p>${h.length?esc(h.join("・")):"開催なし"}${L.length?`　予想 ${L.filter(r=>r.horses).length}レース`:""}</p></div></header>
   <div class="w"><div class="row sp" style="margin-top:12px">${pv?`<button data-go="day-${pv}">‹ ${md(pv)}</button>`:"<span></span>"}${nx?`<button data-go="day-${nx}">${md(nx)} ›</button>`:""}</div>
   ${sl&&Date.now()<sl&&L.length?`<p class="note">即PATの発売は<b>${stamp(sl.getTime())}</b>から。それまでのオッズは予想です。</p>`:""}
@@ -523,7 +533,7 @@ function vDay(d){
   ${pl.length>1?`<div class="pt" role="tablist" aria-label="競馬場">${pl.map(p=>`<button role="tab" data-a="place" data-v="${esc(p)}" aria-selected="${p===cp}">${esc(p)}<small>${V.filter(r=>r.place===p).length}レース</small></button>`).join("")}</div>`:""}
   ${pl.length===1?`<h2 class="pl">${esc(cp)}<small>${VP.length}レース</small></h2>`:""}${VP.map(card).join("")||(cp?`<p class="note">${esc(cp)}には、重賞とおすすめのレースがありません。「全レース」を押すと全部出ます。</p>`:"")}
   ${!L.length&&!G.length?`<p class="note">この日の予想はまだありません。買いたいレースがあれば、Claudeのチャットで「${md(d).replace(/\(.*/,"")}の${esc(h[0]||"中山")}5Rを詳しく予想して」と頼んでください。</p>`:""}
-  ${(()=>{const l=L.filter(r=>r.horses&&!resOf(r.id)&&RECS.includes(rec(r,calc(r)).level));return l.length>1?`<p class="sub" style="margin-top:10px">おすすめ${l.length}レースを提案どおり買うと、合計${yen(l.reduce((a,r)=>a+suggest(r),0))}</p>`:""})()}</div>`;
+  ${(()=>{const l=L.filter(r=>r.horses&&!resOf(r.id)&&TOP.has(r.id));return l.length>1?`<p class="sub" style="margin-top:10px">重賞を除くおすすめ${l.length}レースを提案どおり買うと、合計${yen(l.reduce((a,r)=>a+suggest(r),0))}</p>`:""})()}</div>`;
 }
 const askBtn=c=>`<button data-a="askc" data-v="${esc(`${c.date} ${c.place}の${c.name}を詳しく予想して、競馬ノートに入れてください。`)}">予想を頼む文</button>`;
 const ou=r=>r.nk?`https://race.sp.netkeiba.com/?pid=odds_view&race_id=${esc(r.nk)}`:"https://www.jra.go.jp/";
@@ -544,7 +554,7 @@ const popOf=hs=>Object.fromEntries(hs.filter(h=>h.odds>0).map(h=>[h.n,1+hs.filte
 const logo=()=>`<svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><path d="M18.5 9C8 24 9 53 32 53S56 24 45.500 9" fill="none" stroke="#fff" stroke-width="11"/>${[[15,17],[12.700,27],[14.700,38],[22.500,46.500],[41.500,46.500],[49.300,38],[51.300,27],[49,17]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="2.900" fill="${WK[i]}" stroke="#444" stroke-width=".7"/>`).join("")}</svg>`;
 /* 即PATの発売開始。土曜分は金曜18:30、日曜分は土曜19:30。年始の変則日はJRA発表から */
 const SALE={"2027-01-04":18.5,"2027-01-05":19.5};
-function sale(s){const d=dt(s),w=d.getDay(),t=SALE[s]||(w===6?18.5:w===0?19.5:0);if(!t)return null;d.setDate(d.getDate()-1);d.setHours(Math.floor(t),30);return d}
+function sale(s){const d=dt(s),w=d.getDay(),t=SALE[s]||(w===6?18.5:19.5);d.setDate(d.getDate()-1);d.setHours(Math.floor(t),30);return d}
 const stamp=t=>{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()}(${"日月火水木金土"[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`};
 /* 当日の発走前で、10分より前のオッズ */
 const oldOdds=r=>r.date===today()&&Date.now()<startAt(r)&&Date.now()-(r.oddsAt||0)>6e5;
@@ -830,9 +840,9 @@ function vHelp(){
   const st=(a,b)=>`<div class="step"><b>${a}</b><span>${b}</span></div>`;
   return`<div class="hero"><div class="w" style="padding-bottom:24px"><h1>使い方</h1><p>選ぶ、買う、馬券を入れる。結果と払戻は自動です。</p></div></div><div class="w">
   <h2>画面の見方</h2>${st("レース","カレンダーに開催日と重賞が出る。日を押すとその日のレースが並び、レースを押すと出馬表が開く。")}${st("出馬表","左の色は枠の色、数字は馬番。印、馬名、単勝オッズ、AIの勝率の順。馬を押すと近走と理由が開く。")}${st("買い目","判定、金額、買い目。買ったらここで記録する。")}${st("オッズ","最新オッズのサイトへ飛べる。「何倍以上なら買い」と見比べるだけ。")}${st("結果","着順、払戻、予想どおり買っていたらいくらになったかが出る。")}${st("買った馬券","カレンダーに日ごとの収支が出る。日を押すと、買った馬券が1枚ずつ並ぶ。的中かはずれか、いくら戻ったかが分かる。赤い枠が3着以内の馬。")}${st("答え合わせ","カレンダーで日を選ぶ。その日のおすすめを予想どおり買っていた場合の収支と、実際に買った分を並べて比べる。")}
-  <h2>オッズの動き</h2>${st("発売前","どのサイトも予想オッズ。netkeibaは特別レースなら1週間前、それ以外は木曜の18時ごろから出る。")}${st("前日の夜","即PATの発売は、土曜分が金曜18:30、日曜分が土曜19:30から。ここから本物のオッズになる。")}${st("当日","発走まで動く。netkeibaの無料版は1時間ごとの更新なので、直前はJRA公式か即PATで見る。")}${st("おすすめ","買う直前に最新オッズを見て、「何倍以上なら買い」を下回っていたら見送る。アプリへの取り込みは、やらなくても大丈夫。")}
+  <h2>オッズの動き</h2>${st("発売前","どのサイトも予想オッズ。netkeibaは特別レースなら1週間前、それ以外は木曜の18時ごろから出る。")}${st("前日の夜","即PATの発売は、土曜分が金曜18:30、日曜分が土曜19:30から。ここから本物のオッズになる。")}${st("当日","発走まで動く。アプリはJRA公式から取るので、2〜3分前のもの。")}${st("おすすめ","買う直前に最新オッズを見て、「何倍以上なら買い」を下回っていたら見送る。アプリへの取り込みは、やらなくても大丈夫。")}
   <h2>1レースの流れ</h2>${st("1 選ぶ","「レース」から選ぶ。競馬場はタブで切り替える。レースを開いたあとは、上の「‹ 1R」「3R ›」で前後のレースに移れる。最初は重賞とおすすめだけが出る。「全レース」を押すと残りも出る。予想がないレースは、Claudeのチャットで「中山5Rを競馬ノートに入れて」と頼む。")}${st("2 決める","「買い目」で判定と「考え方」を読み、金額を選ぶ。馬番か馬名を押すと、その馬の説明に飛べる。金額を変えると、買い目と「こうなったら、いくら戻る？」も変わる。")}${st("3 買う","「買い目をコピー」して、即PATでご自身で購入。買う直前に最新オッズを見て、「何倍以上なら買い」と見比べる。")}${st("4 記録","「買った馬券」の「＋ 買った馬券を入れる」で馬番を押す。写真で入れたいときは、Claudeのチャットに送る。提案どおり買ったときは、買い目の「買ったので記録」でもよい。")}${st("5 結果","日曜の夜に着順と払戻が自動で入り、買った馬券の払戻も計算される。急ぐときは、「結果」で手で入れてもよい。")}
-  <h2>1週間の流れ</h2>${st("金曜の夜","20時半すぎに、週末のおすすめが自動で入る（2027年1月から。Macがついていて、Claudeアプリが開いているとき）。")}${st("土日","「レース」を開いて、勝負と買いだけを見る。迷ったら見送る。")}${st("日曜の夜","20時ごろに結果が自動で入る（Macがついていて、Claudeアプリが開いているとき）。「答え合わせ」と「収支」を見る。動画は「その他」の実験室にある台本を使う。")}
+  <h2>1週間の流れ</h2>${st("前日の夜","20時半すぎに、翌日の全レースの予想が自動で入る（Macがついていて、Claudeアプリが開いているとき）。重賞と数レースは「くわしい予想」、ほかは近走・距離・間隔・騎手から機械的に作った予想。一覧には、重賞とおすすめ5レースまでが先に出る。")}${st("当日","レースを開くと、JRAの最新オッズで予想と買い目が組み直される。発走60分前からは、開いているあいだ約3分ごとに自動で新しくなる。")}${st("土日","「レース」を開いて、勝負と買いだけを見る。迷ったら見送る。")}${st("日曜の夜","20時ごろに結果が自動で入る（Macがついていて、Claudeアプリが開いているとき）。「答え合わせ」と「収支」を見る。動画は「その他」の実験室にある台本を使う。")}
   <h2>判定と金額</h2>${st('<span class="v a">勝負</span>',"割安さが大きい。G1、G2・G3は5,000円、その他は2,000円を提案。")}${st('<span class="v b">買い</span>',"少し割安。G1は5,000円、G2・G3は2,000円、その他は1,000円を提案。")}${st('<span class="v">見送り</span>',"割安な馬がいない。どうしても買うなら500円で様子見。")}${st('<span class="v">G1だけ参加</span>',"割安ではないけれど、G1なので5,000円で楽しむ。")}<p class="sub">「仮」は、オッズがまだ想定の段階という意味です。</p>
   <h2>最初に4頭を選ぶ</h2><p>どのレースも、この4頭を先に出します。</p>${st("人気馬","軸の馬。基本は1番人気。怪しいと思ったら、「買い目」の「軸を替える」で2〜5番人気に替えられる。1番人気に、久しぶり、初めての距離、前走大敗などがあれば「注意」が出る。騎手の今年の3着以内率も並ぶので、上位の騎手の馬に替えるときの参考になる。替えたレースは「答え合わせ」で、替えて正解だったかが分かる。")}${st("穴馬","単勝10〜30倍で、オッズのわりにAIの評価が一番高い馬。いなければ、少し範囲を広げて必ず1頭選ぶ。")}${st("穴馬②","同じ決め方の2番手。")}${st("超大穴","単勝30〜100倍で、オッズのわりにAIの評価が一番高い馬。いなければ、残りで一番人気のない馬。ワンチャンで使う。")}
   <h2>買い方</h2>${STY.map(x=>st(x[1],x[2]+"。")).join("")}<h2>買い方の選び方</h2>${st("1番人気が1倍台","基本は見送り。買うなら500〜1,000円の西村流。")}${st("2倍台","西村流。")}${st("3倍以上","軸2頭。")}${st("堅いと思った重賞","しぼる。")}<p class="sub">2倍と3倍の線は目安です。結果を見て直します。</p>
@@ -1017,7 +1027,7 @@ async function openStore(){
   return s;
 }
 /* 新しい版が出ていたら、入力の途中でなければ自動で読み直す。ホーム画面のアプリは前の画面を持ち続けるため */
-const VER="c3a0a26792";let verAt=0;
+const VER="f70c94f85f";let verAt=0;
 const typing=()=>S.busy||S.ob||S.need||S.tf?.lines.length||S.tf?.cols.some(c=>c.length)||Object.values(S.draft).some(v=>String(v??"").trim())||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");
 async function checkVer(force){
   if(!force&&Date.now()-verAt<6e4)return;verAt=Date.now();
@@ -1034,7 +1044,7 @@ async function start(d){
   store=await openStore();if(!store)return;S.err="";
   const got=new Set(),tm=setTimeout(()=>{if(!S.loaded){S.err="読み込みに時間がかかっています。開き直してください。";render(true)}},15000);
   const er=()=>{if(!S.loaded){clearTimeout(tm);S.err="データを読み込めませんでした。開き直してください。";render(true)}};
-  for(const c of["races","bets","picks","settings","scans","calendar","results","plans"])store.watch(c,v=>{if(c==="settings"){S.set={...DEF,...v.main};if(!STY.some(x=>x[0]===S.set.style))S.set.style="mid"}else if(c==="bets"||c==="picks"){S.raw[c]=v;derive()}else{S[c]=v;if(c==="results"||c==="races"){for(const[i,x]of Object.entries(S.results))x.outn=(x.out||[]).map(n=>S.races[i]?.horses?.find(h=>h.no===n)?.n).filter(Boolean);derive()}}if(c==="races")for(const r of Object.values(v))if(!r.rn&&/^\d{12}$/.test(r.nk))r.rn=+r.nk.slice(-2);got.add(c);if(got.size===8){clearTimeout(tm);S.loaded=true;S.err="";setTimeout(freeze,1500);setTimeout(pullResults,2500);setInterval(pullResults,3e5)}render()},er);
+  for(const c of["races","bets","picks","settings","scans","calendar","results","plans"])store.watch(c,v=>{if(c==="settings"){S.set={...DEF,...v.main};if(!STY.some(x=>x[0]===S.set.style))S.set.style="mid"}else if(c==="bets"||c==="picks"){S.raw[c]=v;derive()}else{S[c]=v;if(c==="results"||c==="races"){for(const[i,x]of Object.entries(S.results))x.outn=(x.out||[]).map(n=>S.races[i]?.horses?.find(h=>h.no===n)?.n).filter(Boolean);derive()}}if(c==="races")for(const r of Object.values(v))if(!r.rn&&/^\d{12}$/.test(r.nk))r.rn=+r.nk.slice(-2);got.add(c);if(got.size===8){clearTimeout(tm);S.loaded=true;S.err="";setTimeout(freeze,1500);setTimeout(pullResults,2500);setInterval(pullResults,3e5);setInterval(tick,6e4)}render()},er);
 }
 if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
 start({});
