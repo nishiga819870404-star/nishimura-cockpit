@@ -348,9 +348,10 @@ async function pullOdds(r,quiet){
 function autoOdds(r){const sl=sale(r.date);if(store?.odds&&r.nk&&sl&&Date.now()>=sl&&Date.now()<startAt(r)&&days(r.date)<=1&&Date.now()-(r.oddsAt||0)>6e5&&Date.now()-(tryAt[r.id]||0)>3e5&&!r.fix){tryAt[r.id]=Date.now();setTimeout(()=>pullOdds(r,true),50)}}
 /* 結果: 発走から15分たったレースを、開いたときに自動で取りにいく。数字のつじつまが合わないものは入れない */
 function checkRes(r,x){
+  x={...x,order:x.order.filter(o=>!(/取消|除外/.test(o.rank)&&!r.horses.some(h=>h.no===o.no||h.n===o.n)))};
   const N=Object.fromEntries(r.horses.filter(h=>h.no).map(h=>[h.no,h.n])),miss=r.horses.filter(h=>!h.no&&!h.out).map(h=>h.n),out=x.order.filter(o=>/取消|除外/.test(o.rank)).map(o=>o.no),L=x.order.filter(o=>!out.includes(o.no)),ex=x.order.filter(o=>!N[o.no]);if(ex.length===1&&miss.length===1)N[ex[0].no]=miss[0];
   if(x.order.some(o=>!N[o.no]||o.n&&o.n!==N[o.no])||new Set(x.order.map(o=>o.no)).size!==x.order.length)return null;
-  const want=r.horses.filter(h=>h.no&&!h.out).map(h=>h.no);const lack=want.filter(n=>!x.order.some(o=>o.no===n));if(lack.length&&Date.now()<startAt(r)+36e5)return null;out.push(...lack);
+  const want=r.horses.filter(h=>h.no&&!h.out).map(h=>h.no);const lack=want.filter(n=>!x.order.some(o=>o.no===n));if(lack.length)return null;
   const order=L.map(o=>({no:o.no,n:N[o.no],p:/^\d+$/.test(o.rank)?+o.rank:null,k:o.k,o:o.o})),top=i=>order.filter(o=>o.p===i).map(o=>o.no),in3=new Set([1,2,3].flatMap(top));if(order.length<4||!top(1).length)return null;
   for(const t of Object.keys(ORD)){const l=x.pay[t];if(!l?.length){if(t==="ワイド"||t==="複勝")continue;return null}for(const p of l){const k=p.k.split("-").map(Number);if(k.length!==ORD[t][0]||k.some(n=>!in3.has(n))||!(p.y>=100))return null}}
   for(const p of x.pay["単勝"]){const o=order.find(o=>o.no===+p.k);if(o.p!==1||o.o&&Math.abs(o.o*100-p.y)>10)return null}
@@ -965,7 +966,7 @@ async function openStore(){
   return s;
 }
 /* 新しい版が出ていたら、入力の途中でなければ自動で読み直す。ホーム画面のアプリは前の画面を持ち続けるため */
-const VER="b97e37cca3";let verAt=0;
+const VER="5eb9203cd0";let verAt=0;
 const typing=()=>S.busy||S.ob||S.need||S.tf?.lines.length||S.tf?.cols.some(c=>c.length)||Object.values(S.draft).some(v=>String(v??"").trim())||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");
 async function checkVer(force){
   if(!force&&Date.now()-verAt<6e4)return;verAt=Date.now();
