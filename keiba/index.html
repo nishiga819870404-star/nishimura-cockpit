@@ -330,6 +330,8 @@ async function pullOdds(r,quiet){
   if(!store?.odds||!r?.nk||Date.now()>=startAt(r)+3e5)return false;tryAt[r.id]=Date.now();
   let j;try{j=await store.odds(r.nk)}catch(e){if(!quiet)say(e?.code==="op"?"受付窓口がまだ古い版です。更新すると使えます。":"オッズを取れませんでした。少し待ってからお試しください。");return false}
   if(!j.ready){if(!quiet)say("まだオッズが出ていません。");return false}
+  /* netkeiba は会員でないと古いオッズを返すことがある。手元のほうが新しければ、そのまま使う */
+  const got=Date.parse(String(j.at).replace(" ","T")+"+09:00");if(got>0&&S.races[r.id].oddsAt>=got&&!S.races[r.id].oddsKind)return true;
   const q=JSON.parse(JSON.stringify(S.races[r.id])),was=JSON.stringify(q.horses.map(h=>h.odds));for(const h of q.horses)if(!h.out&&j.odds[h.no]>=1)h.odds=j.odds[h.no];
   const at=Date.parse(String(j.at).replace(" ","T")+"+09:00");q.oddsAt=at>0?at:Date.now();q.asof=iso(q.oddsAt);const sl=sale(q.date);q.oddsKind=sl&&q.oddsAt<sl?"想定":"";
   if(was===JSON.stringify(q.horses.map(h=>h.odds))&&S.races[r.id].oddsAt===q.oddsAt)return true;
@@ -477,7 +479,7 @@ function vDay(d){
   return`<header class="rh"><div class="w"><button data-go="home" class="bk">‹ カレンダー</button><div class="rt"><h1>${md(d)}</h1></div><p>${h.length?esc(h.join("・")):"開催なし"}${L.length?`　予想 ${L.filter(r=>r.horses).length}レース`:""}</p></div></header>
   <div class="w"><div class="row sp" style="margin-top:12px">${pv?`<button data-go="day-${pv}">‹ ${md(pv)}</button>`:"<span></span>"}${nx?`<button data-go="day-${nx}">${md(nx)} ›</button>`:""}</div>
   ${sl&&Date.now()<sl&&L.length?`<p class="note">即PATの発売は<b>${stamp(sl.getTime())}</b>から。それまでのオッズは予想です。</p>`:""}
-  ${store?.odds&&wait.length&&sl&&Date.now()>=sl?`<button class="p cta" data-a="oall" data-v="${d}" ${S.ob?"disabled":""}>${S.ob?`オッズを更新中… ${esc(S.ob)}`:"この日のオッズを最新にする"}</button>`:""}
+  ${store?.odds&&wait.length&&sl&&Date.now()>=sl?`<button class="p cta" data-a="oall" data-v="${d}" ${S.ob?"disabled":""}>${S.ob?`オッズを更新中… ${esc(S.ob)}`:"この日のオッズを取り直す"}</button>`:""}
   ${G.length?`<h2>${L.length?"まだ予想がない重賞":"この日の重賞"}</h2>${G.map(c=>`<div class="sch" style="grid-template-columns:minmax(0,1fr) auto"><span>${gr(c)} <b>${esc(c.name)}</b><br><span class="sub">${esc(c.place)} ${esc(c.course)}</span></span>${askBtn(c)}</div>`).join("")}<p class="sub" style="margin-top:8px">「予想を頼む文」を押すとコピーされます。Claudeのチャットに貼ると、詳しく調べてここに入れます。</p>`:""}
   ${more&&L.some(star)?`<span class="seg" style="margin-top:14px"><button data-a="allr" data-v="" aria-pressed="${!S.allr}">重賞とおすすめ</button><button data-a="allr" data-v="1" aria-pressed="${!!S.allr}">全${L.length}レース</button></span>`:""}
   ${pl.map(p=>`<h2 class="pl">${esc(p)}<small>${V.filter(r=>r.place===p).length}レース</small></h2>${V.filter(r=>r.place===p).map(card).join("")}`).join("")}
@@ -505,6 +507,8 @@ const logo=()=>`<svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="tru
 const SALE={"2027-01-04":18.5,"2027-01-05":19.5};
 function sale(s){const d=dt(s),w=d.getDay(),t=SALE[s]||(w===6?18.5:w===0?19.5:0);if(!t)return null;d.setDate(d.getDate()-1);d.setHours(Math.floor(t),30);return d}
 const stamp=t=>{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()}(${"日月火水木金土"[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`};
+/* 当日の発走前で、10分より前のオッズ */
+const oldOdds=r=>r.date===today()&&Date.now()<startAt(r)&&Date.now()-(r.oddsAt||0)>6e5;
 function oddsAge(r){const k=r.oddsKind?"予想オッズ ":"";if(!r.oddsAt||r.asof&&dt(r.asof)>r.oddsAt)return k+(r.asof?md(r.asof):"")+"時点";const m=Math.max(0,Math.round((Date.now()-r.oddsAt)/6e4));return k+stamp(r.oddsAt).replace(/\(.\)/,"")+"時点"+(m<1?"（たった今）":m<60?`（${m}分前）`:m<1440?`（${Math.floor(m/60)}時間前）`:"")}
 /* 馬番から枠を出す（JRAの割り当ては外の枠から増える） */
 const wakuOf=(no,N)=>{if(!(no>=1&&no<=N&&N<=18))return null;const c=Array(8).fill(N>8?1:0);if(N<=8)return no;for(let i=0;i<Math.min(N-8,8);i++)c[7-i]++;if(N>16)c[7]++;if(N>17)c[6]++;let s=0;for(let i=0;i<8;i++){s+=c[i];if(no<=s)return i+1}return 8};
@@ -581,7 +585,7 @@ function vRace(r){
   const result=()=>rs?resView(r,rs,done)+`<details style="margin-top:20px" data-k="m${esc(r.id)}" ${S.open["m"+r.id]?"open":""}><summary><b>振り返りを書く・払戻を直す</b></summary>${hand()}</details>`:hand();
   return`<header class="rh g${gc(r)}"><div class="w"><button data-go="day-${r.date}" class="bk">‹ ${md(r.date)}のレース</button><div class="rt"><span class="rno">${r.rn?r.rn+"R":"−"}</span><h1>${esc(r.name)}</h1>${gr(r)}</div><p>${md(r.date)} ${esc(r.time)}発走　${esc(r.place)} ${esc(r.course)}　${hs.length}頭</p></div></header>
   <div class="tabs" role="tablist"><div class="w">${[["card","出馬表"],["buy","買い目"],["odds","オッズ"],["result","結果"]].map(([k,t])=>`<button role="tab" data-a="tab" data-v="${k}" aria-selected="${tb===k}">${t}</button>`).join("")}</div></div>
-  <div class="w">${!rs&&(tb==="card"||tb==="buy")?(store?.odds&&r.nk&&Date.now()<startAt(r)?`<button class="ost" data-a="o1" ${S.ob?"disabled":""}><span>単勝 ${oddsAge(r)}</span><b>${S.ob?"更新中…":"最新にする"}</b></button>`:`<a class="ost" href="${ou(r)}"><span>単勝 ${oddsAge(r)}</span><b>最新を見る ›</b></a>`):""}${tb==="buy"?buy():tb==="odds"?odds():tb==="result"?result():card()}</div>`;
+  <div class="w">${!rs&&(tb==="card"||tb==="buy")?(store?.odds&&r.nk&&Date.now()<startAt(r)?`<button class="ost" data-a="o1" ${S.ob?"disabled":""}><span>単勝 ${oddsAge(r)}</span><b>${S.ob?"確認中…":"取り直す"}</b></button>${oldOdds(r)?`<p class="note"><b>最新のオッズではありません。</b>買う前に、即PATか<a href="https://www.jra.go.jp/keiba/" target="_blank" rel="noopener">JRA公式（オッズ）</a>で確かめてください。</p>`:""}`:`<a class="ost" href="${ou(r)}"><span>単勝 ${oddsAge(r)}</span><b>最新を見る ›</b></a>`):""}${tb==="buy"?buy():tb==="odds"?odds():tb==="result"?result():card()}</div>`;
 }
 /* 一覧の1行（結果が出たレース） */
 function ansRow(r,k,dt$){
@@ -854,8 +858,8 @@ const act={
   async del(b){const id=b.dataset.n;if(S.del!==id){S.del=id;return render(true)}S.del=null;try{await store.del("bets/"+id);delete S.bets[id];say("削除しました。")}catch{say("削除できませんでした。")}render(true)},
   as(b){S.as=b.dataset.v;render(true)},cm(b){(S.cm??={})[b.dataset.k]=b.dataset.v;render(true)},
   async askc(b){try{await navigator.clipboard.writeText(b.dataset.v);say("コピーしました。Claudeのチャットに貼ってください。")}catch{say(b.dataset.v)}},
-  async o1(){if(S.ob)return;const r=curRace();S.ob="1";render(true);const ok=await pullOdds(r);S.ob="";render(true);if(ok)say("オッズを最新にして、買い目を計算し直しました。")},
-  async oall(b){if(S.ob)return;const L=list().filter(r=>r.date===b.dataset.v&&r.nk&&Date.now()<startAt(r));let n=0,g=0;for(const r of L){S.ob=`${++n}/${L.length}`;render(true);if(await pullOdds(r,true))g++;else if(!g&&n===2)break;await new Promise(z=>setTimeout(z,700))}S.ob="";render(true);say(g?`${g}レースのオッズを最新にしました。`:"オッズを取れませんでした。少し待ってからお試しください。")},tp(){S.tp=!S.tp;render(true)},
+  async o1(){if(S.ob)return;const r=curRace();S.ob="1";render(true);const ok=await pullOdds(r);S.ob="";render(true);if(ok){const x=S.races[r.id];say(oldOdds(x)?`最新ではありません。netkeibaから取れるのが${stamp(x.oddsAt).replace(/^.*\)\s*/,"")}までのオッズです。`:"オッズを新しくして、買い目を計算し直しました。")}},
+  async oall(b){if(S.ob)return;const L=list().filter(r=>r.date===b.dataset.v&&r.nk&&Date.now()<startAt(r));let n=0,g=0,o=0;for(const r of L){S.ob=`${++n}/${L.length}`;render(true);if(await pullOdds(r,true)){g++;if(oldOdds(S.races[r.id]))o++}else if(!g&&n===2)break;await new Promise(z=>setTimeout(z,700))}S.ob="";render(true);say(g?`${g}レースのオッズを取りました。${o?`うち${o}レースは10分より前の古いオッズです。`:""}`:"オッズを取れませんでした。少し待ってからお試しください。")},tp(){S.tp=!S.tp;render(true)},
   tt(b){const f=TF();f.type=b.dataset.v;if(ORD[f.type][0]===1)f.box=false;render(true)},tb(b){TF().box=!!b.dataset.v;render(true)},tm(){const f=TF();f.multi=!f.multi;render(true)},tu(b){TF().u=+b.dataset.v;render(true)},
   tn(b){const c=TF().cols[b.dataset.i],n=+b.dataset.v,i=c.indexOf(n);i<0?c.push(n):c.splice(i,1);render(true)},
   tsame(){const f=TF();f.cols[2]=[...new Set([...f.cols[2],...f.cols[1]])];render(true)},
@@ -939,7 +943,7 @@ async function openStore(){
   return s;
 }
 /* 新しい版が出ていたら、入力の途中でなければ自動で読み直す。ホーム画面のアプリは前の画面を持ち続けるため */
-const VER="f9d7750b1e";let verAt=0;
+const VER="76ed41cbe6";let verAt=0;
 const typing=()=>S.busy||S.ob||S.need||S.tf?.lines.length||S.tf?.cols.some(c=>c.length)||Object.values(S.draft).some(v=>String(v??"").trim())||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||"");
 async function checkVer(force){
   if(!force&&Date.now()-verAt<6e4)return;verAt=Date.now();
